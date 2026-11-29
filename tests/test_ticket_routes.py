@@ -36,6 +36,15 @@ def auth_headers(user):
     return {"Authorization": f"Bearer {token}"}
 
 
+def create_ticket_history(client, ticket, admin):
+    response = client.patch(
+        f"/tickets/{ticket.id}",
+        json={"priority": "HIGH"},
+        headers=auth_headers(admin),
+    )
+    assert response.status_code == 200
+
+
 def test_customer_can_create_ticket(client, db_session):
     customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
 
@@ -258,3 +267,65 @@ def test_admin_can_assign_active_technician(client, db_session):
 
     assert response.status_code == 200
     assert response.json()["assigned_to_id"] == str(technician.id)
+
+
+def test_customer_can_access_own_ticket_history(client, db_session):
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+    admin = create_test_user(db_session, "admin", UserRole.ADMIN)
+    ticket = create_test_ticket(db_session, customer)
+
+    create_ticket_history(client, ticket, admin)
+
+    response = client.get(
+        f"/tickets/{ticket.id}/history",
+        headers=auth_headers(customer),
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["field_changed"] == "priority"
+
+
+def test_customer_cannot_access_another_customers_ticket_history(client, db_session):
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+    other_customer = create_test_user(db_session, "other", UserRole.CUSTOMER)
+    ticket = create_test_ticket(db_session, customer)
+
+    response = client.get(
+        f"/tickets/{ticket.id}/history",
+        headers=auth_headers(other_customer),
+    )
+
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "role",
+    [UserRole.ADMIN, UserRole.TECHNICIAN],
+)
+def test_staff_can_access_ticket_history(client, db_session, role):
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+    admin = create_test_user(db_session, "admin", UserRole.ADMIN)
+    staff = create_test_user(db_session, f"staff_{role.value.lower()}", role)
+    ticket = create_test_ticket(db_session, customer)
+
+    create_ticket_history(client, ticket, admin)
+
+    response = client.get(
+        f"/tickets/{ticket.id}/history",
+        headers=auth_headers(staff),
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+
+
+def test_nonexistent_ticket_history_returns_404(client, db_session):
+    admin = create_test_user(db_session, "admin", UserRole.ADMIN)
+
+    response = client.get(
+        f"/tickets/{uuid4()}/history",
+        headers=auth_headers(admin),
+    )
+
+    assert response.status_code == 404

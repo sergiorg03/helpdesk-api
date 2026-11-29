@@ -1,3 +1,7 @@
+import pytest
+from fastapi import HTTPException
+from uuid import uuid4
+
 from app.models import User
 from app.services import ticket as ticket_service
 from app.services import ticket_history as history_service
@@ -141,3 +145,41 @@ def test_multiple_changes_create_separate_history_entries(db_session):
         "priority",
         "assigned_to_id",
     }
+
+
+def test_customer_can_access_own_ticket_history(db_session):
+    customer = create_test_user(db_session, "customer", "CUSTOMER")
+    admin = create_test_user(db_session, "admin", "ADMIN")
+    ticket = create_test_ticket(db_session, customer)
+
+    ticket_service.update_ticket(
+        db_session,
+        ticket.id,
+        {"priority": "HIGH"},
+        admin,
+    )
+
+    history = history_service.get_ticket_history(db_session, ticket.id, customer)
+
+    assert len(history) == 1
+    assert history[0].field_changed == "priority"
+
+
+def test_customer_cannot_access_another_customers_ticket_history(db_session):
+    customer = create_test_user(db_session, "customer", "CUSTOMER")
+    other_customer = create_test_user(db_session, "other", "CUSTOMER")
+    ticket = create_test_ticket(db_session, customer)
+
+    with pytest.raises(HTTPException) as exc_info:
+        history_service.get_ticket_history(db_session, ticket.id, other_customer)
+
+    assert exc_info.value.status_code == 403
+
+
+def test_nonexistent_ticket_history_returns_404(db_session):
+    admin = create_test_user(db_session, "admin", "ADMIN")
+
+    with pytest.raises(HTTPException) as exc_info:
+        history_service.get_ticket_history(db_session, uuid4(), admin)
+
+    assert exc_info.value.status_code == 404
