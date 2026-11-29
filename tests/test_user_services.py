@@ -271,3 +271,80 @@ def test_create_user_rejects_duplicate_email(db_session):
         create_user(db_session, user_data, admin)
 
     assert exc.value.status_code == 409
+
+
+def test_admin_cannot_deactivate_last_active_admin(db_session):
+    admin = create_test_user(db_session, "admin", UserRole.ADMIN)
+    another_admin = create_test_user(db_session, "another_admin", UserRole.ADMIN)
+
+    user_service.update_user(
+        db_session,
+        another_admin.id,
+        UserUpdate(is_active=False),
+        admin,
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        user_service.update_user(
+            db_session,
+            admin.id,
+            UserUpdate(is_active=False),
+            another_admin,
+        )
+
+    assert exc.value.status_code == 400
+
+
+def test_admin_cannot_demote_last_active_admin(db_session):
+    inactive_admin = create_test_user(
+        db_session, "inactive_admin", UserRole.ADMIN, is_active=False
+    )
+    active_admin = create_test_user(db_session, "active_admin", UserRole.ADMIN)
+
+    with pytest.raises(HTTPException) as exc:
+        user_service.update_user_role(
+            db_session,
+            active_admin.id,
+            UserRoleUpdate(role=UserRole.TECHNICIAN),
+            inactive_admin,
+        )
+
+    assert exc.value.status_code == 400
+
+
+def test_user_update_is_recorded_in_history(db_session):
+    admin = create_test_user(db_session, "admin", UserRole.ADMIN)
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+
+    user_service.update_user(
+        db_session,
+        customer.id,
+        UserUpdate(username="new_customer"),
+        admin,
+    )
+
+    history = user_service.get_user_history(
+        db_session,
+        customer.id,
+        admin,
+    )
+
+    assert len(history) == 1
+    assert history[0].field_changed == "username"
+    assert history[0].old_value == "customer"
+    assert history[0].new_value == "new_customer"
+    assert history[0].changed_by_id == admin.id
+
+
+def test_customer_cannot_access_another_users_history(db_session):
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+    another_customer = create_test_user(db_session, "another", UserRole.CUSTOMER)
+
+    with pytest.raises(HTTPException) as exc:
+        user_service.get_user_history(
+            db_session,
+            another_customer.id,
+            customer,
+        )
+
+    assert exc.value.status_code == 403
