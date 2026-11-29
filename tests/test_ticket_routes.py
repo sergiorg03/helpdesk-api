@@ -1,3 +1,4 @@
+import pytest
 from uuid import uuid4
 
 from app.core.security import create_access_token
@@ -120,6 +121,10 @@ def test_technician_can_update_ticket(client, db_session):
     technician = create_test_user(db_session, "technician", UserRole.TECHNICIAN)
     ticket = create_test_ticket(db_session, customer)
 
+    ticket.assigned_to_id = technician.id
+    db_session.commit()
+    db_session.refresh(ticket)
+
     response = client.patch(
         f"/tickets/{ticket.id}",
         json={"status": "IN_PROGRESS"},
@@ -161,3 +166,95 @@ def test_admin_can_delete_ticket(client, db_session):
     )
 
     assert get_response.status_code == 404
+
+
+def test_technician_cannot_update_unassigned_ticket(client, db_session):
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+    technician = create_test_user(db_session, "technician", UserRole.TECHNICIAN)
+    ticket = create_test_ticket(db_session, customer)
+
+    response = client.patch(
+        f"/tickets/{ticket.id}",
+        json={"status": "IN_PROGRESS"},
+        headers=auth_headers(technician),
+    )
+
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("priority", "HIGH"),
+        ("title", "Modified title"),
+        ("assigned_to_id", None),
+    ],
+)
+def test_technician_cannot_update_restricted_fields(client, db_session, field, value):
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+    technician = create_test_user(db_session, "technician", UserRole.TECHNICIAN)
+    ticket = create_test_ticket(db_session, customer)
+
+    ticket.assigned_to_id = technician.id
+    db_session.commit()
+
+    response = client.patch(
+        f"/tickets/{ticket.id}",
+        json={field: value},
+        headers=auth_headers(technician),
+    )
+
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "role",
+    [UserRole.CUSTOMER, UserRole.ADMIN],
+)
+def test_admin_cannot_assign_non_technician(client, db_session, role):
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+    admin = create_test_user(db_session, "admin", UserRole.ADMIN)
+    assigned_user = create_test_user(db_session, f"assigned_{role.value.lower()}", role)
+    ticket = create_test_ticket(db_session, customer)
+
+    response = client.patch(
+        f"/tickets/{ticket.id}",
+        json={"assigned_to_id": str(assigned_user.id)},
+        headers=auth_headers(admin),
+    )
+
+    assert response.status_code == 400
+
+
+def test_admin_cannot_assign_inactive_technician(client, db_session):
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+    admin = create_test_user(db_session, "admin", UserRole.ADMIN)
+    technician = create_test_user(db_session, "technician", UserRole.TECHNICIAN)
+    ticket = create_test_ticket(db_session, customer)
+
+    technician.is_active = False
+    db_session.commit()
+
+    response = client.patch(
+        f"/tickets/{ticket.id}",
+        json={"assigned_to_id": str(technician.id)},
+        headers=auth_headers(admin),
+    )
+
+    assert response.status_code == 400
+
+
+def test_admin_can_assign_active_technician(client, db_session):
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+    admin = create_test_user(db_session, "admin", UserRole.ADMIN)
+    technician = create_test_user(db_session, "technician", UserRole.TECHNICIAN)
+    ticket = create_test_ticket(db_session, customer)
+
+    response = client.patch(
+        f"/tickets/{ticket.id}",
+        json={"assigned_to_id": str(technician.id)},
+        headers=auth_headers(admin),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["assigned_to_id"] == str(technician.id)
