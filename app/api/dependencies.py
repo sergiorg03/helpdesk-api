@@ -10,7 +10,6 @@ from app.core.security import decode_access_token
 from app.db.dependencies import get_db
 from app.models import User
 
-
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 
@@ -30,16 +29,14 @@ def get_current_user(
     except (jwt.InvalidTokenError, KeyError, ValueError):
         raise credentials_exception
 
-    user = db.scalar(
-        select(User).where(User.id == user_id)
-    )
+    user = db.scalar(select(User).where(User.id == user_id))
 
     if user is None:
         raise credentials_exception
 
     if not user.is_active:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Inactive user",
         )
 
