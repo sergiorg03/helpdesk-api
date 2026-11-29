@@ -156,3 +156,40 @@ def test_delete_nonexistent_comment_returns_404(client, db_session):
     )
 
     assert response.status_code == 404
+
+
+def test_customer_cannot_create_comment_on_another_customers_ticket(client, db_session):
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+    other_customer = create_test_user(db_session, "other", UserRole.CUSTOMER)
+    ticket = create_test_ticket(db_session, customer)
+
+    response = client.post(
+        f"/tickets/{ticket.id}/comments",
+        json={"content": "Unauthorized comment"},
+        headers=auth_headers(other_customer),
+    )
+
+    assert response.status_code == 403
+
+
+def test_technician_can_create_and_list_comments(client, db_session):
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+    technician = create_test_user(db_session, "technician", UserRole.TECHNICIAN)
+    ticket = create_test_ticket(db_session, customer)
+
+    create_response = client.post(
+        f"/tickets/{ticket.id}/comments",
+        json={"content": "Technician comment"},
+        headers=auth_headers(technician),
+    )
+
+    assert create_response.status_code == 201
+
+    list_response = client.get(
+        f"/tickets/{ticket.id}/comments",
+        headers=auth_headers(technician),
+    )
+
+    assert list_response.status_code == 200
+    assert len(list_response.json()) == 1
+    assert list_response.json()[0]["user_id"] == str(technician.id)
