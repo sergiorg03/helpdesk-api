@@ -128,3 +128,44 @@ def test_delete_nonexistent_comment_returns_404(db_session):
         comment_service.delete_comment(db_session, uuid4(), customer)
 
     assert exc_info.value.status_code == 404
+
+
+def test_customer_cannot_create_comment_on_another_customers_ticket(db_session):
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+    other_customer = create_test_user(db_session, "other", UserRole.CUSTOMER)
+
+    ticket = create_test_ticket(db_session, customer)
+
+    with pytest.raises(HTTPException) as exc_info:
+        comment_service.create_comment(
+            db_session,
+            ticket.id,
+            "Unauthorized comment",
+            other_customer,
+        )
+
+    assert exc_info.value.status_code == 403
+
+
+def test_technician_can_create_and_get_comments(db_session):
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+    technician = create_test_user(db_session, "technician", UserRole.TECHNICIAN)
+
+    ticket = create_test_ticket(db_session, customer)
+
+    comment = comment_service.create_comment(
+        db_session,
+        ticket.id,
+        "Technician comment",
+        technician,
+    )
+
+    comments = comment_service.get_comments(
+        db_session,
+        ticket.id,
+        technician,
+    )
+
+    assert len(comments) == 1
+    assert comments[0].id == comment.id
+    assert comments[0].user_id == technician.id

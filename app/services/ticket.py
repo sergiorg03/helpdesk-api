@@ -9,6 +9,7 @@ from app.models.enums import UserRole
 from app.repositories import (
     ticket as ticket_repository,
     ticket_history as history_repository,
+    user as user_repository,
 )
 
 from app.schemas import TicketUpdate
@@ -86,11 +87,49 @@ def update_ticket(
 ) -> Ticket:
     ticket = get_ticket(db, ticket_id, current_user)
 
-    if current_user.role == UserRole.CUSTOMER:
+    is_admin = current_user.role == UserRole.ADMIN
+    is_technician = current_user.role == UserRole.TECHNICIAN
+
+    if not is_admin and not is_technician:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Customers cannot update tickets",
+            detail="You cannot update tickets",
         )
+
+    allowed_fields = (
+        {"status", "priority", "assigned_to_id", "title", "description"}
+        if is_admin
+        else {"status"}
+    )
+
+    if not update_data or not set(update_data).issubset(allowed_fields):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot update these fields",
+        )
+
+    if is_technician:
+        if ticket.assigned_to_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Technicians can only update their assigned tickets",
+            )
+
+    if "assigned_to_id" in update_data:
+        assigned_to_id = update_data["assigned_to_id"]
+
+        if assigned_to_id is not None:
+            assigned_user = user_repository.get_by_id(db, assigned_to_id)
+
+            if (
+                assigned_user is None
+                or assigned_user.role != UserRole.TECHNICIAN
+                or not assigned_user.is_active
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Assigned user must be an active technician",
+                )
 
     tracked_fields = {"status", "priority", "assigned_to_id"}
 

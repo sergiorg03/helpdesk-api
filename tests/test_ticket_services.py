@@ -109,14 +109,115 @@ def test_technician_can_update_ticket(db_session):
     customer = create_test_user(db_session, "customer", "CUSTOMER")
     ticket = create_test_ticket(db_session, customer)
 
+    ticket.assigned_to_id = technician.id
+    db_session.commit()
+    db_session.refresh(ticket)
+
     updated = ticket_service.update_ticket(
         db_session,
         ticket.id,
-        {"title": "Updated by technician"},
+        {"status": "IN_PROGRESS"},
         technician,
     )
 
-    assert updated.title == "Updated by technician"
+    assert updated.status == "IN_PROGRESS"
+
+
+def test_technician_cannot_update_unassigned_ticket(db_session):
+    technician = create_test_user(db_session, "technician", "TECHNICIAN")
+    customer = create_test_user(db_session, "customer", "CUSTOMER")
+    ticket = create_test_ticket(db_session, customer)
+
+    with pytest.raises(HTTPException) as exc:
+        ticket_service.update_ticket(
+            db_session,
+            ticket.id,
+            {"status": "IN_PROGRESS"},
+            technician,
+        )
+
+    assert exc.value.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("priority", "HIGH"),
+        ("title", "Modified title"),
+        ("assigned_to_id", None),
+    ],
+)
+def test_technician_cannot_update_restricted_fields(db_session, field, value):
+    technician = create_test_user(db_session, "technician", "TECHNICIAN")
+    customer = create_test_user(db_session, "customer", "CUSTOMER")
+    ticket = create_test_ticket(db_session, customer)
+
+    ticket.assigned_to_id = technician.id
+    db_session.commit()
+
+    with pytest.raises(HTTPException) as exc:
+        ticket_service.update_ticket(
+            db_session,
+            ticket.id,
+            {field: value},
+            technician,
+        )
+
+    assert exc.value.status_code == 403
+
+
+@pytest.mark.parametrize("role", ["CUSTOMER", "ADMIN"])
+def test_admin_cannot_assign_non_technician(db_session, role):
+    admin = create_test_user(db_session, "admin", "ADMIN")
+    customer = create_test_user(db_session, "customer", "CUSTOMER")
+    assigned_user = create_test_user(db_session, f"assigned_{role.lower()}", role)
+    ticket = create_test_ticket(db_session, customer)
+
+    with pytest.raises(HTTPException) as exc:
+        ticket_service.update_ticket(
+            db_session,
+            ticket.id,
+            {"assigned_to_id": assigned_user.id},
+            admin,
+        )
+
+    assert exc.value.status_code == 400
+
+
+def test_admin_cannot_assign_inactive_technician(db_session):
+    admin = create_test_user(db_session, "admin", "ADMIN")
+    customer = create_test_user(db_session, "customer", "CUSTOMER")
+    technician = create_test_user(db_session, "technician", "TECHNICIAN")
+    ticket = create_test_ticket(db_session, customer)
+
+    technician.is_active = False
+    db_session.commit()
+
+    with pytest.raises(HTTPException) as exc:
+        ticket_service.update_ticket(
+            db_session,
+            ticket.id,
+            {"assigned_to_id": technician.id},
+            admin,
+        )
+
+    assert exc.value.status_code == 400
+
+
+def test_admin_can_assign_active_technician(db_session):
+    admin = create_test_user(db_session, "admin", "ADMIN")
+    customer = create_test_user(db_session, "customer", "CUSTOMER")
+    technician = create_test_user(db_session, "technician", "TECHNICIAN")
+    ticket = create_test_ticket(db_session, customer)
+
+    updated = ticket_service.update_ticket(
+        db_session,
+        ticket.id,
+        {"assigned_to_id": technician.id},
+        admin,
+    )
+
+    assert updated.assigned_to_id == technician.id
 
 
 def test_technician_cannot_delete_ticket(db_session):

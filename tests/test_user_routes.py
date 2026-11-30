@@ -355,3 +355,65 @@ def test_create_user_requires_authentication(client):
     )
 
     assert response.status_code == 401
+
+
+def test_customer_cannot_update_another_user(client, db_session):
+    customer = create_test_user(db_session, "customer", "CUSTOMER")
+    another = create_test_user(db_session, "another", "CUSTOMER")
+
+    response = client.patch(
+        f"/users/{another.id}",
+        json={"username": "hacked"},
+        headers=get_auth_headers(customer),
+    )
+
+    assert response.status_code == 403
+
+
+def test_technician_cannot_list_users(client, db_session):
+    technician = create_test_user(db_session, "technician", "TECHNICIAN")
+
+    response = client.get(
+        "/users/",
+        headers=get_auth_headers(technician),
+    )
+
+    assert response.status_code == 403
+
+
+def test_inactive_user_cannot_access_protected_endpoint(client, db_session):
+    customer = create_test_user(db_session, "customer", "CUSTOMER")
+
+    headers = get_auth_headers(customer)
+
+    customer.is_active = False
+    db_session.commit()
+
+    response = client.get("/users/", headers=headers)
+
+    assert response.status_code == 401
+
+
+def test_create_user_rejects_duplicate_email(client, db_session):
+    admin = create_test_user(db_session, "admin", "ADMIN")
+    create_test_user(db_session, "existing", "CUSTOMER")
+
+    response = client.post(
+        "/users/",
+        headers=get_auth_headers(admin),
+        json={
+            "username": "new_customer",
+            "email": "existing@example.com",
+            "password": "SecurePassword123",
+        },
+    )
+
+    assert response.status_code == 409
+
+
+def test_unauthenticated_user_cannot_access_user_history(client, db_session):
+    customer = create_test_user(db_session, "customer", "CUSTOMER")
+
+    response = client.get(f"/users/{customer.id}/history")
+
+    assert response.status_code == 401

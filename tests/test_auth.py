@@ -256,5 +256,5 @@ def test_inactive_user_cannot_use_existing_token(client, db_session):
         headers={"Authorization": f"Bearer {token}"},
     )
 
-    assert response.status_code == 403
+    assert response.status_code == 401
     assert response.json()["detail"] == "Inactive user"
