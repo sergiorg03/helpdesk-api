@@ -14,6 +14,8 @@ from app.repositories import (
 
 from app.schemas import TicketUpdate
 
+from app.tasks.notifications import send_email_task
+
 
 def create_ticket(
     db: Session,
@@ -89,6 +91,7 @@ def update_ticket(
 
     is_admin = current_user.role == UserRole.ADMIN
     is_technician = current_user.role == UserRole.TECHNICIAN
+    assigned_technician = None
 
     if not is_admin and not is_technician:
         raise HTTPException(
@@ -131,6 +134,9 @@ def update_ticket(
                     detail="Assigned user must be an active technician",
                 )
 
+            if ticket.assigned_to_id != assigned_to_id:
+                assigned_technician = assigned_user
+
     tracked_fields = {"status", "priority", "assigned_to_id"}
 
     for field, new_value in update_data.items():
@@ -151,6 +157,18 @@ def update_ticket(
 
     db.commit()
     db.refresh(ticket)
+
+    if assigned_technician is not None:
+        send_email_task.delay(
+            to_email=assigned_technician.email,
+            subject=f"New ticket assigned: {ticket.title}",
+            body=(
+                f"Hello {assigned_technician.username},\n\n"
+                f"You have been assigned a new support ticket.\n\n"
+                f"Ticket: {ticket.title}\n"
+                f"Ticket ID: {ticket.id}\n"
+            ),
+        )
 
     return ticket
 
