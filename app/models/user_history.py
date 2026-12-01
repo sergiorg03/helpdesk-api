@@ -12,6 +12,21 @@ if TYPE_CHECKING:
 
 
 class UserHistory(Base):
+    """Audit log for user account changes (role, status, username, email).
+
+    Tracks modifications to user accounts for security auditing and accountability.
+    Uses RESTRICT on foreign keys to prevent deletion of users with history records.
+
+    Attributes:
+        id: Unique identifier (UUID v4).
+        user_id: Foreign key to the user whose account was modified (RESTRICT delete).
+        changed_by_id: Foreign key to the admin who made the change (RESTRICT delete).
+        field_changed: Name of the field that was modified (role, is_active, username, email).
+        old_value: Previous value (nullable).
+        new_value: New value after the change.
+        created_at: Timestamp when the change occurred (UTC, server-generated).
+    """
+
     __tablename__ = "user_history"
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -53,6 +68,7 @@ class UserHistory(Base):
         server_default=func.now(),
     )
 
+    # Relationships
     user: Mapped["User"] = relationship(
         back_populates="user_history",
         foreign_keys=[user_id],

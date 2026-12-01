@@ -15,6 +15,23 @@ def create_comment(
     content: str,
     current_user: User,
 ) -> Comment:
+    """Add a comment to a ticket (requires ticket access).
+
+    Users can comment on tickets they have access to (own tickets for customers,
+    any ticket for admins/technicians).
+
+    Args:
+        db: Database session.
+        ticket_id: UUID of the ticket to comment on.
+        content: Comment text content.
+        current_user: Authenticated user making the comment.
+
+    Returns:
+        Created Comment object.
+
+    Raises:
+        HTTPException: 403 if no access to ticket, 404 if ticket not found.
+    """
     ticket = ticket_service.get_ticket(
         db=db,
         ticket_id=ticket_id,
@@ -41,7 +58,22 @@ def get_comments(
     skip: int = 0,
     limit: int = 100,
 ) -> list[Comment]:
-    # Comprueba que el ticket existe y que el usuario puede acceder.
+    """Retrieve paginated comments for a ticket (requires ticket access).
+
+    Args:
+        db: Database session.
+        ticket_id: UUID of the ticket whose comments to retrieve.
+        current_user: Authenticated user making the request.
+        skip: Number of records to skip.
+        limit: Maximum number of records to return.
+
+    Returns:
+        List of Comment objects ordered chronologically (oldest first).
+
+    Raises:
+        HTTPException: 403 if no access to ticket, 404 if ticket not found.
+    """
+    # Verify ticket exists and user has access
     ticket_service.get_ticket(
         db=db,
         ticket_id=ticket_id,
@@ -61,6 +93,16 @@ def delete_comment(
     comment_id: UUID,
     current_user: User,
 ) -> None:
+    """Delete a comment (author or admin only).
+
+    Args:
+        db: Database session.
+        comment_id: UUID of the comment to delete.
+        current_user: Authenticated user making the request.
+
+    Raises:
+        HTTPException: 404 if comment not found, 403 if not author or admin.
+    """
     comment = comment_repository.get_by_id(db, comment_id)
 
     if comment is None:

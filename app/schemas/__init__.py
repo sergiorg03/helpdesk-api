@@ -24,3 +24,7 @@ __all__ = [
     "TicketHistoryResponse",
     "Token",
 ]
+
+# Convenience exports for type annotations
+from app.schemas.user import UserCreate as UserCreateSchema
+from app.schemas.ticket import TicketCreate as TicketCreateSchema

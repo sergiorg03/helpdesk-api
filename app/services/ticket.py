@@ -22,6 +22,16 @@ def create_ticket(
     ticket_data: dict,
     current_user: User,
 ) -> Ticket:
+    """Create a new support ticket for the authenticated user.
+
+    Args:
+        db: Database session.
+        ticket_data: Dictionary with title, description, priority.
+        current_user: Authenticated user creating the ticket.
+
+    Returns:
+        Created Ticket object.
+    """
     ticket = Ticket(
         **ticket_data,
         created_by_id=current_user.id,
@@ -39,6 +49,22 @@ def get_ticket(
     ticket_id: UUID,
     current_user: User,
 ) -> Ticket:
+    """Retrieve a ticket by ID with authorization checks.
+
+    Customers can only access their own tickets. Admins and technicians
+    can access any ticket.
+
+    Args:
+        db: Database session.
+        ticket_id: UUID of the ticket to retrieve.
+        current_user: Authenticated user making the request.
+
+    Returns:
+        Ticket object.
+
+    Raises:
+        HTTPException: 404 if not found, 403 if unauthorized.
+    """
     ticket = ticket_repository.get_by_id(db, ticket_id)
 
     if ticket is None:
@@ -65,6 +91,20 @@ def get_tickets(
     skip: int = 0,
     limit: int = 100,
 ) -> list[Ticket]:
+    """Retrieve paginated tickets with role-based filtering.
+
+    - ADMIN/TECHNICIAN: See all tickets
+    - CUSTOMER: See only their own tickets
+
+    Args:
+        db: Database session.
+        current_user: Authenticated user making the request.
+        skip: Number of records to skip.
+        limit: Maximum number of records to return.
+
+    Returns:
+        List of Ticket objects ordered by creation date (newest first).
+    """
     if current_user.role == UserRole.CUSTOMER:
         from sqlalchemy import select
 
@@ -87,6 +127,28 @@ def update_ticket(
     update_data: dict,
     current_user: User,
 ) -> Ticket:
+    """Update a ticket with role-based field permissions and audit logging.
+
+    Permission matrix:
+    - ADMIN: Can update status, priority, assigned_to_id, title, description
+    - TECHNICIAN: Can only update status on their assigned tickets
+    - CUSTOMER: Cannot update tickets
+
+    Tracked fields (status, priority, assigned_to_id) create audit history entries.
+    Assigning a new technician triggers an async email notification.
+
+    Args:
+        db: Database session.
+        ticket_id: UUID of the ticket to update.
+        update_data: Dictionary of fields to update.
+        current_user: Authenticated user making the request.
+
+    Returns:
+        Updated Ticket object.
+
+    Raises:
+        HTTPException: 403 for permission violations, 400 for invalid assignee.
+    """
     ticket = get_ticket(db, ticket_id, current_user)
 
     is_admin = current_user.role == UserRole.ADMIN
@@ -178,6 +240,18 @@ def delete_ticket(
     ticket_id: UUID,
     current_user: User,
 ) -> None:
+    """Delete a ticket (admin only).
+
+    Cascades to comments and history due to ORM cascade configuration.
+
+    Args:
+        db: Database session.
+        ticket_id: UUID of the ticket to delete.
+        current_user: Authenticated user making the request.
+
+    Raises:
+        HTTPException: 403 if not admin, 404 if ticket not found.
+    """
     if current_user.role != UserRole.ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

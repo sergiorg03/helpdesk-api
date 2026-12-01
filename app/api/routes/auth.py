@@ -21,6 +21,21 @@ def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
+    """Authenticate user and return JWT access token.
+
+    Accepts form data with username and password (OAuth2 password flow).
+    Returns Bearer token for subsequent authenticated requests.
+
+    Args:
+        form_data: Username/password from request body.
+        db: Database session.
+
+    Returns:
+        Token with access_token and token_type.
+
+    Raises:
+        HTTPException: 401 for invalid credentials, 403 for inactive user.
+    """
     user = db.scalar(select(User).where(User.username == form_data.username))
 
     if user is None or not verify_password(
@@ -51,6 +66,16 @@ def login(
 def read_current_user(
     current_user: User = Depends(get_current_user),
 ):
+    """Get the current authenticated user's profile.
+
+    Requires valid Bearer token in Authorization header.
+
+    Args:
+        current_user: Injected authenticated user.
+
+    Returns:
+        UserResponse with profile data (no password hash).
+    """
     return current_user
 
 
@@ -59,4 +84,11 @@ def read_current_user(
     dependencies=[Depends(require_roles(UserRole.ADMIN))],
 )
 def admin_check():
+    """Verify admin access (returns 200 if user is admin, 403 otherwise).
+
+    Protected by require_roles(UserRole.ADMIN) dependency.
+
+    Returns:
+        Success message if authorized.
+    """
     return {"message": "You have administrator permissions"}

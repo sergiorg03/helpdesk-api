@@ -21,6 +21,19 @@ def get_ticket_history(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """Get audit history for a ticket (requires ticket access).
+
+    Returns all tracked field changes (status, priority, assignee) with
+    old/new values and who made the change.
+
+    Args:
+        ticket_id: UUID of the ticket.
+        db: Database session.
+        current_user: Authenticated user.
+
+    Returns:
+        List of TicketHistoryResponse objects (chronological order).
+    """
     return history_service.get_ticket_history(
         db,
         ticket_id,

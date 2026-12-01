@@ -13,6 +13,21 @@ if TYPE_CHECKING:
 
 
 class TicketHistory(Base):
+    """Audit log for ticket field changes (status, priority, assignment).
+
+    Tracks every modification to tracked ticket fields for audit trail and
+    accountability. Created automatically by the ticket service when fields change.
+
+    Attributes:
+        id: Unique identifier (UUID v4).
+        ticket_id: Foreign key to the ticket (CASCADE delete).
+        changed_by_id: Foreign key to the user who made the change.
+        field_changed: Name of the field that was modified (status, priority, assigned_to_id).
+        old_value: Previous value (nullable for initial assignments).
+        new_value: New value after the change ("UNASSIGNED" for cleared assignments).
+        created_at: Timestamp when the change occurred (UTC, server-generated).
+    """
+
     __tablename__ = "ticket_history"
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -54,6 +69,7 @@ class TicketHistory(Base):
         server_default=func.now(),
     )
 
+    # Relationships
     ticket: Mapped["Ticket"] = relationship(
         back_populates="history",
     )

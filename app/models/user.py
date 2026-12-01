@@ -13,6 +13,18 @@ if TYPE_CHECKING:
 
 
 class User(Base):
+    """User model representing application users (customers, technicians, admins).
+
+    Attributes:
+        id: Unique identifier (UUID v4).
+        username: Unique username for login (max 50 chars).
+        email: Unique email address (max 255 chars).
+        hashed_password: Argon2-hashed password (never stored in plaintext).
+        role: User role - ADMIN, TECHNICIAN, or CUSTOMER.
+        is_active: Whether the account is active (inactive users cannot log in).
+        created_at: Timestamp when the user was created (UTC, server-generated).
+    """
+
     __tablename__ = "users"
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -55,6 +67,7 @@ class User(Base):
         server_default=func.now(),
     )
 
+    # Relationships
     created_tickets: Mapped[list["Ticket"]] = relationship(
         back_populates="created_by",
         foreign_keys="Ticket.created_by_id",

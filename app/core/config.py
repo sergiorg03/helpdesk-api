@@ -2,6 +2,22 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    """Application configuration loaded from environment variables (.env file).
+
+    All settings have sensible defaults except DATABASE_URL and SECRET_KEY
+    which must be provided. Uses pydantic-settings for validation and type coercion.
+
+    Attributes:
+        database_url: PostgreSQL connection string (required).
+        secret_key: JWT signing key (required, keep secret!).
+        algorithm: JWT algorithm (default: HS256).
+        access_token_expire_minutes: Token lifetime in minutes (default: 30).
+
+        REDIS_URL: Redis connection for Celery broker/backend (default: localhost).
+        SMTP_*: Email server configuration for notifications.
+        TICKET_REMINDER_*: Celery Beat schedule for daily technician reminders.
+    """
+
     database_url: str
 
     secret_key: str

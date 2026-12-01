@@ -34,6 +34,17 @@ def list_users(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """List all users (admin only).
+
+    Args:
+        skip: Pagination offset.
+        limit: Maximum results (1-100).
+        db: Database session.
+        current_user: Authenticated admin user.
+
+    Returns:
+        List of UserResponse objects.
+    """
     return user_service.get_users(
         db,
         current_user=current_user,
@@ -48,6 +59,21 @@ def get_user(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """Get a user by ID (own profile or admin).
+
+    Users can access their own profile. Admins can access any profile.
+
+    Args:
+        user_id: UUID of the user to retrieve.
+        db: Database session.
+        current_user: Authenticated user.
+
+    Returns:
+        UserResponse object.
+
+    Raises:
+        HTTPException: 404 if not found, 403 if unauthorized.
+    """
     return user_service.get_user(db, user_id, current_user)
 
 
@@ -58,6 +84,26 @@ def update_user(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """Update a user profile with authorization checks.
+
+    Enforces:
+    - Only ADMIN can change is_active status
+    - Admins cannot deactivate themselves
+    - Cannot deactivate last active admin
+    - Username/email uniqueness
+
+    Args:
+        user_id: UUID of the user to update.
+        user_data: Partial update data.
+        db: Database session.
+        current_user: Authenticated user.
+
+    Returns:
+        Updated UserResponse.
+
+    Raises:
+        HTTPException: 403/400/409 for various violations.
+    """
     return user_service.update_user(
         db,
         user_id,
@@ -76,6 +122,26 @@ def update_user_role(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """Change a user's role (admin only).
+
+    Enforces:
+    - Only ADMIN can change roles
+    - Admins cannot change their own role
+    - Cannot remove ADMIN from last active admin
+
+    Args:
+        user_id: UUID of the user whose role to change.
+        role_data: New role to assign.
+        db: Database session.
+        current_user: Authenticated admin user.
+
+    Returns:
+        Updated UserResponse.
+
+    Raises:
+        HTTPException: 403 if not admin, 404 if not found,
+                       400 for invalid operations.
+    """
     return user_service.update_user_role(
         db,
         user_id,
@@ -93,6 +159,16 @@ def get_user_history(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """Get audit history for a user (own history or admin).
+
+    Args:
+        user_id: UUID of the user whose history to retrieve.
+        db: Database session.
+        current_user: Authenticated user.
+
+    Returns:
+        List of UserHistoryResponse objects.
+    """
     return user_service.get_user_history(
         db,
         user_id=user_id,
@@ -111,6 +187,21 @@ def create_user(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    """Create a new user (admin only).
+
+    Validates uniqueness and hashes password before storing.
+
+    Args:
+        user_data: Validated user creation data.
+        db: Database session.
+        current_user: Authenticated admin user.
+
+    Returns:
+        Created UserResponse.
+
+    Raises:
+        HTTPException: 409 if username/email exists.
+    """
     return user_service.create_user(
         db,
         user_data=user_data,

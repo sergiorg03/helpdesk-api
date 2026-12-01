@@ -17,6 +17,21 @@ def get_current_user(
     token: str = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
 ) -> User:
+    """FastAPI dependency to extract and validate the current authenticated user.
+
+    Validates the JWT token, retrieves the user from the database, and checks
+    that the account is active. Used as `current_user: User = Depends(get_current_user)`.
+
+    Args:
+        token: JWT token from Authorization header (injected by OAuth2PasswordBearer).
+        db: Database session (injected by get_db dependency).
+
+    Returns:
+        Authenticated User object.
+
+    Raises:
+        HTTPException: 401 if token invalid/expired, user not found, or inactive.
+    """
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",

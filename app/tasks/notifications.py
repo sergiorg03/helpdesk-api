@@ -13,6 +13,14 @@ from app.models.enums import TicketStatus
 
 @celery_app.task(name="notifications.test_notification")
 def test_notification(message: str) -> str:
+    """Simple test task for verifying Celery worker connectivity.
+
+    Args:
+        message: Test message to print and return.
+
+    Returns:
+        The input message.
+    """
     print(f"Notification: {message}")
     return message
 
@@ -28,6 +36,23 @@ def send_email_task(
     subject: str,
     body: str,
 ) -> str:
+    """Send an email asynchronously with automatic retry on failure.
+
+    Configured with exponential backoff retry (max 3 attempts) for
+    transient SMTP/network errors.
+
+    Args:
+        to_email: Recipient email address.
+        subject: Email subject line.
+        body: Plain text email body.
+
+    Returns:
+        Success message with recipient email.
+
+    Raises:
+        ValueError: If SMTP config is invalid (not retried).
+        smtplib.SMTPException: Retried up to 3 times with backoff.
+    """
     send_email(
         to_email=to_email,
         subject=subject,
@@ -39,6 +64,16 @@ def send_email_task(
 
 @celery_app.task(name="notifications.check_ticket_reminders")
 def check_ticket_reminders() -> int:
+    """Daily scheduled task to remind technicians of stale tickets.
+
+    Runs via Celery Beat at configured hour/minute (default 9:00 Europe/Madrid).
+    Finds OPEN/PENDING tickets assigned to technicians that haven't been
+    updated for TICKET_REMINDER_INTERVAL_HOURS (default 24h) and sends
+    reminder emails to the assigned technicians.
+
+    Returns:
+        Number of reminder emails sent.
+    """
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(hours=settings.TICKET_REMINDER_INTERVAL_HOURS)
 

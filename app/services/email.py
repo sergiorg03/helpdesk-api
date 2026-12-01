@@ -11,6 +11,20 @@ def send_email(
     subject: str,
     body: str,
 ) -> None:
+    """Send an email via SMTP with TLS/SSL support.
+
+    Validates configuration before attempting to send. Called by Celery tasks
+    for async email delivery (ticket assignment, daily reminders).
+
+    Args:
+        to_email: Recipient email address.
+        subject: Email subject line.
+        body: Plain text email body.
+
+    Raises:
+        ValueError: If SMTP configuration is incomplete or invalid.
+        smtplib.SMTPException: If email delivery fails (retried by Celery task).
+    """
     if not settings.SMTP_HOST:
         raise ValueError("SMTP_HOST is not configured")
 
