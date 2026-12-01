@@ -86,6 +86,10 @@ def check_ticket_reminders() -> int:
                 Ticket.status.in_(["OPEN", "PENDING"]),
                 Ticket.created_at <= cutoff,
                 Ticket.assigned_to_id.isnot(None),
+                (
+                    (Ticket.last_reminded_at.is_(None))
+                    | (Ticket.last_reminded_at <= cutoff)
+                ),
             )
             .all()
         )
@@ -103,6 +107,10 @@ def check_ticket_reminders() -> int:
                     f"Ticket ID: {ticket.id}"
                 ),
             )
+
+            ticket.last_reminded_at = now
+
+        db.commit()
 
         return len(tickets)
 

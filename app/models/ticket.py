@@ -95,3 +95,8 @@ class Ticket(Base):
         back_populates="ticket",
         cascade="all, delete-orphan",  # History deleted when ticket is deleted
     )
+
+    last_reminded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
