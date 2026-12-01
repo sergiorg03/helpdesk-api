@@ -17,3 +17,5 @@ htmlcov/
 
 .claude/
 CLAUDE.md
+
+celerybeat-schedule*
