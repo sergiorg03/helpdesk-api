@@ -14,3 +14,8 @@ htmlcov/
 # IDE
 .vscode/
 .idea/
+
+.claude/
+CLAUDE.md
+
+celerybeat-schedule*

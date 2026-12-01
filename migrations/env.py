@@ -7,7 +7,7 @@ from alembic import context
 
 from app.core.config import settings
 from app.db.base import Base
-import app.models
+import app.models  # noqa: F401 - imports all models for metadata
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -25,6 +25,7 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
+# Override sqlalchemy.url from .env (escaping % for alembic.ini)
 config.set_main_option(
     "sqlalchemy.url",
     settings.database_url.replace("%", "%%"),

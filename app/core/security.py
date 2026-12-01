@@ -7,11 +7,18 @@ from pwdlib import PasswordHash
 from app.core.config import settings
 
 
-password_hash = PasswordHash.recommended()
+password_hash = PasswordHash.recommended()  # Argon2id via pwdlib
 
 
 def hash_password(password: str) -> str:
-    """Generate a secure password hash."""
+    """Generate a secure Argon2id password hash.
+
+    Args:
+        password: Plaintext password to hash.
+
+    Returns:
+        Argon2id hash string (includes salt, parameters, and hash).
+    """
     return password_hash.hash(password)
 
 
@@ -19,7 +26,15 @@ def verify_password(
     plain_password: str,
     hashed_password: str,
 ) -> bool:
-    """Verify a password against its stored hash."""
+    """Verify a plaintext password against its Argon2id hash.
+
+    Args:
+        plain_password: Plaintext password to verify.
+        hashed_password: Stored Argon2id hash from database.
+
+    Returns:
+        True if password matches, False otherwise.
+    """
     return password_hash.verify(plain_password, hashed_password)
 
 
@@ -27,8 +42,15 @@ def create_access_token(
     subject: str,
     expires_delta: timedelta | None = None,
 ) -> str:
-    """Create a signed JWT access token."""
+    """Create a signed JWT access token.
 
+    Args:
+        subject: Token subject (typically user ID as string).
+        expires_delta: Custom expiration (defaults to settings.access_token_expire_minutes).
+
+    Returns:
+        Encoded JWT string.
+    """
     if expires_delta is None:
         expires_delta = timedelta(
             minutes=settings.access_token_expire_minutes
@@ -49,8 +71,17 @@ def create_access_token(
 
 
 def decode_access_token(token: str) -> dict[str, Any]:
-    """Decode and validate a JWT access token."""
+    """Decode and validate a JWT access token.
 
+    Args:
+        token: Encoded JWT string.
+
+    Returns:
+        Decoded payload dictionary containing 'sub' and 'exp'.
+
+    Raises:
+        jwt.InvalidTokenError: If token is invalid, expired, or malformed.
+    """
     return jwt.decode(
         token,
         settings.secret_key,

@@ -13,6 +13,20 @@ if TYPE_CHECKING:
 
 
 class Ticket(Base):
+    """Support ticket model representing a customer request or issue.
+
+    Attributes:
+        id: Unique identifier (UUID v4).
+        title: Brief summary of the issue (max 150 chars).
+        description: Detailed description of the issue.
+        status: Current status - OPEN, IN_PROGRESS, PENDING, or CLOSED.
+        priority: Priority level - LOW, MEDIUM, HIGH, or CRITICAL.
+        created_by_id: Foreign key to the user who created the ticket.
+        assigned_to_id: Foreign key to the assigned technician (nullable).
+        created_at: Timestamp when the ticket was created (UTC).
+        updated_at: Timestamp when the ticket was last updated (UTC, auto-updated).
+    """
+
     __tablename__ = "tickets"
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -61,6 +75,7 @@ class Ticket(Base):
         onupdate=func.now(),
     )
 
+    # Relationships
     created_by: Mapped["User"] = relationship(
         back_populates="created_tickets",
         foreign_keys=[created_by_id],
@@ -73,10 +88,15 @@ class Ticket(Base):
 
     comments: Mapped[list["Comment"]] = relationship(
         back_populates="ticket",
-        cascade="all, delete-orphan",
+        cascade="all, delete-orphan",  # Comments deleted when ticket is deleted
     )
 
     history: Mapped[list["TicketHistory"]] = relationship(
         back_populates="ticket",
-        cascade="all, delete-orphan",
+        cascade="all, delete-orphan",  # History deleted when ticket is deleted
+    )
+
+    last_reminded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
     )

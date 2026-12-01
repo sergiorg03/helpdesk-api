@@ -239,3 +239,79 @@ def test_admin_can_delete_ticket(db_session):
     ticket_service.delete_ticket(db_session, ticket.id, admin)
 
     assert ticket_repository.get_by_id(db_session, ticket.id) is None
+
+
+def test_ticket_assignment_enqueues_notification(db_session, monkeypatch):
+    admin = create_test_user(db_session, "admin", "ADMIN")
+    technician = create_test_user(db_session, "technician", "TECHNICIAN")
+
+    ticket = create_test_ticket(db_session, admin)
+
+    calls = []
+
+    monkeypatch.setattr(
+        "app.services.ticket.send_email_task.delay",
+        lambda **kwargs: calls.append(kwargs),
+    )
+
+    ticket_service.update_ticket(
+        db=db_session,
+        ticket_id=ticket.id,
+        update_data={"assigned_to_id": technician.id},
+        current_user=admin,
+    )
+
+    assert len(calls) == 1
+    assert calls[0]["to_email"] == technician.email
+
+
+def test_ticket_reassignment_to_same_technician_does_not_enqueue_notification(
+    db_session, monkeypatch
+):
+    admin = create_test_user(db_session, "admin", "ADMIN")
+    technician = create_test_user(db_session, "technician", "TECHNICIAN")
+    ticket = create_test_ticket(db_session, admin)
+
+    ticket.assigned_to_id = technician.id
+    db_session.commit()
+
+    calls = []
+
+    monkeypatch.setattr(
+        "app.services.ticket.send_email_task.delay",
+        lambda **kwargs: calls.append(kwargs),
+    )
+
+    ticket_service.update_ticket(
+        db=db_session,
+        ticket_id=ticket.id,
+        update_data={"assigned_to_id": technician.id},
+        current_user=admin,
+    )
+
+    assert calls == []
+
+
+def test_ticket_unassignment_does_not_enqueue_notification(db_session, monkeypatch):
+    admin = create_test_user(db_session, "admin", "ADMIN")
+    technician = create_test_user(db_session, "technician", "TECHNICIAN")
+    ticket = create_test_ticket(db_session, admin)
+
+    ticket.assigned_to_id = technician.id
+    db_session.commit()
+
+    calls = []
+
+    monkeypatch.setattr(
+        "app.services.ticket.send_email_task.delay",
+        lambda **kwargs: calls.append(kwargs),
+    )
+
+    ticket_service.update_ticket(
+        db=db_session,
+        ticket_id=ticket.id,
+        update_data={"assigned_to_id": None},
+        current_user=admin,
+    )
+
+    assert calls == []

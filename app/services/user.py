@@ -20,6 +20,20 @@ def get_users(
     skip: int = 0,
     limit: int = 100,
 ) -> list[User]:
+    """Retrieve a paginated list of all users (admin only).
+
+    Args:
+        db: Database session.
+        current_user: Authenticated user making the request.
+        skip: Number of records to skip.
+        limit: Maximum number of records to return.
+
+    Returns:
+        List of User objects.
+
+    Raises:
+        HTTPException: 403 if current_user is not an ADMIN.
+    """
     if current_user.role != UserRole.ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -34,6 +48,21 @@ def get_user(
     user_id: UUID,
     current_user: User,
 ) -> User:
+    """Retrieve a specific user by ID with authorization checks.
+
+    Users can only access their own profile unless they are ADMIN.
+
+    Args:
+        db: Database session.
+        user_id: UUID of the user to retrieve.
+        current_user: Authenticated user making the request.
+
+    Returns:
+        User object.
+
+    Raises:
+        HTTPException: 404 if user not found, 403 if unauthorized.
+    """
     user = user_repository.get_by_id(db, user_id)
 
     if user is None:
@@ -57,8 +86,30 @@ def update_user(
     user_data: UserUpdate,
     current_user: User,
 ) -> User:
+    """Update a user's profile with authorization and validation.
+
+    Enforces:
+    - Only ADMIN can change is_active status
+    - Admins cannot deactivate themselves
+    - Cannot deactivate the last active admin
+    - Username/email uniqueness
+
+    Args:
+        db: Database session.
+        user_id: UUID of the user to update.
+        user_data: Partial update data (validated by UserUpdate schema).
+        current_user: Authenticated user making the request.
+
+    Returns:
+        Updated User object.
+
+    Raises:
+        HTTPException: 403 for permission violations, 409 for conflicts,
+                       400 for invalid operations.
+    """
     user = get_user(db, user_id, current_user)
 
+    # Pre-lock check for admin deactivation race condition
     if (
         "is_active" in user_data.model_fields_set
         and user.role == UserRole.ADMIN
@@ -137,6 +188,26 @@ def update_user_role(
     role_data: UserRoleUpdate,
     current_user: User,
 ) -> User:
+    """Change a user's role (admin only).
+
+    Enforces:
+    - Only ADMIN can change roles
+    - Admins cannot change their own role
+    - Cannot remove ADMIN role from last active admin
+
+    Args:
+        db: Database session.
+        user_id: UUID of the user whose role to change.
+        role_data: New role to assign.
+        current_user: Authenticated user making the request.
+
+    Returns:
+        Updated User object.
+
+    Raises:
+        HTTPException: 403 if not admin, 404 if user not found,
+                       400 for invalid self-role-change or last-admin protection.
+    """
     if current_user.role != UserRole.ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -157,6 +228,7 @@ def update_user_role(
             detail="User not found",
         )
 
+    # Pre-lock check for admin role removal race condition
     if (
         user.role == UserRole.ADMIN
         and user.is_active
@@ -196,6 +268,16 @@ def _record_user_changes(
     current_user: User,
     changes: dict,
 ) -> None:
+    """Record user field changes to audit history.
+
+    Creates UserHistory entries for each field that actually changed.
+
+    Args:
+        db: Database session.
+        user: User being modified.
+        current_user: User making the change (for audit trail).
+        changes: Dictionary of field names to new values.
+    """
     for field, new_value in changes.items():
         old_value = getattr(user, field)
 
@@ -218,7 +300,17 @@ def get_user_history(
     user_id: UUID,
     current_user: User,
 ) -> list[UserHistory]:
-    # Reutiliza las comprobaciones de existencia y permisos.
+    """Retrieve audit history for a user (reuses authorization logic from get_user).
+
+    Args:
+        db: Database session.
+        user_id: UUID of the user whose history to retrieve.
+        current_user: Authenticated user making the request.
+
+    Returns:
+        List of UserHistory objects ordered chronologically.
+    """
+    # Reuses existence and permission checks
     get_user(db, user_id, current_user)
 
     return user_history_repository.get_by_user(db, user_id)
@@ -229,6 +321,21 @@ def create_user(
     user_data: UserCreate,
     current_user: User,
 ) -> User:
+    """Create a new user (admin only).
+
+    Validates username/email uniqueness and hashes the password.
+
+    Args:
+        db: Database session.
+        user_data: Validated user creation data.
+        current_user: Authenticated admin user making the request.
+
+    Returns:
+        Created User object.
+
+    Raises:
+        HTTPException: 403 if not admin, 409 if username/email already exists.
+    """
     if current_user.role != UserRole.ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

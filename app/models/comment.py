@@ -13,6 +13,16 @@ if TYPE_CHECKING:
 
 
 class Comment(Base):
+    """Comment model for ticket discussions between customers and technicians.
+
+    Attributes:
+        id: Unique identifier (UUID v4).
+        content: Comment text content.
+        ticket_id: Foreign key to the associated ticket (CASCADE delete).
+        user_id: Foreign key to the user who authored the comment.
+        created_at: Timestamp when the comment was created (UTC, server-generated).
+    """
+
     __tablename__ = "comments"
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -41,6 +51,7 @@ class Comment(Base):
         server_default=func.now(),
     )
 
+    # Relationships
     ticket: Mapped["Ticket"] = relationship(
         back_populates="comments",
     )
