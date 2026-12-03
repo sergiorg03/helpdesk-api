@@ -1,46 +1,33 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Application configuration loaded from environment variables (.env file).
+    """Application configuration loaded from environment variables."""
 
-    All settings have sensible defaults except DATABASE_URL and SECRET_KEY
-    which must be provided. Uses pydantic-settings for validation and type coercion.
+    database_url: str = Field(min_length=1)
 
-    Attributes:
-        database_url: PostgreSQL connection string (required).
-        secret_key: JWT signing key (required, keep secret!).
-        algorithm: JWT algorithm (default: HS256).
-        access_token_expire_minutes: Token lifetime in minutes (default: 30).
-
-        REDIS_URL: Redis connection for Celery broker/backend (default: localhost).
-        SMTP_*: Email server configuration for notifications.
-        TICKET_REMINDER_*: Celery Beat schedule for daily technician reminders.
-    """
-
-    database_url: str
-
-    secret_key: str
+    secret_key: str = Field(min_length=32)
     algorithm: str = "HS256"
-    access_token_expire_minutes: int = 30
+    access_token_expire_minutes: int = Field(default=30, gt=0)
 
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # Email / SMTP
     SMTP_HOST: str = ""
-    SMTP_PORT: int = 587
+    SMTP_PORT: int = Field(default=587, ge=1, le=65535)
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_FROM_EMAIL: str = ""
     SMTP_USE_TLS: bool = True
     SMTP_USE_SSL: bool = False
 
-    # Daily task check to notify technician
-    TICKET_REMINDER_HOUR: int = 9
-    TICKET_REMINDER_MINUTE: int = 0
+    # Ticket reminders
+    TICKET_REMINDER_HOUR: int = Field(default=9, ge=0, le=23)
+    TICKET_REMINDER_MINUTE: int = Field(default=0, ge=0, le=59)
     TICKET_REMINDER_TIMEZONE: str = "Europe/Madrid"
-    TICKET_REMINDER_INTERVAL_HOURS: int = 24
+    TICKET_REMINDER_INTERVAL_HOURS: int = Field(default=24, gt=0)
 
     model_config = SettingsConfigDict(
         env_file=".env",
