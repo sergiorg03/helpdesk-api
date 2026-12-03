@@ -29,11 +29,12 @@ services:
       retries: 5
 
   api:
-    image: helpdesk-api:latest
+    image: ghcr.io/sergiorg03/helpdesk-api:latest
+    pull_policy: always
     container_name: helpdesk-api-prod
     restart: unless-stopped
     env_file:
-      - .env
+      - .env.prod
     environment:
       DATABASE_URL: postgresql+psycopg://helpdesk_user:${POSTGRES_PASSWORD}@db:5432/helpdesk
       REDIS_URL: redis://redis:6379/0
@@ -49,11 +50,12 @@ services:
              uvicorn app.main:app --host 0.0.0.0 --port 8000"
 
   worker:
-    image: helpdesk-api:latest
+    image: ghcr.io/sergiorg03/helpdesk-api:latest
+    pull_policy: always
     container_name: helpdesk-worker-prod
     restart: unless-stopped
     env_file:
-      - .env
+      - .env.prod
     environment:
       DATABASE_URL: postgresql+psycopg://helpdesk_user:${POSTGRES_PASSWORD}@db:5432/helpdesk
       REDIS_URL: redis://redis:6379/0
@@ -67,14 +69,17 @@ services:
     command: celery -A app.core.celery_app:celery_app worker --loglevel=info
 
   beat:
-    image: helpdesk-api:latest
+    image: ghcr.io/sergiorg03/helpdesk-api:latest
+    pull_policy: always
     container_name: helpdesk-beat-prod
     restart: unless-stopped
     env_file:
-      - .env
+      - .env.prod
     environment:
       DATABASE_URL: postgresql+psycopg://helpdesk_user:${POSTGRES_PASSWORD}@db:5432/helpdesk
       REDIS_URL: redis://redis:6379/0
+    volumes:
+      - celerybeat_data:/var/lib/celery
     depends_on:
       db:
         condition: service_healthy
@@ -82,8 +87,9 @@ services:
         condition: service_healthy
       api:
         condition: service_started
-    command: celery -A app.core.celery_app:celery_app beat --loglevel=info
+    command: celery -A app.core.celery_app:celery_app beat --loglevel=info --schedule=/var/lib/celery/celerybeat-schedule
 
 volumes:
   postgres_data:
   redis_data:
+  celerybeat_data:
