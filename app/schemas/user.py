@@ -1,5 +1,5 @@
-from uuid import UUID
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import (
     BaseModel,
@@ -21,6 +21,7 @@ class UserCreate(BaseModel):
         password: Plaintext password (8-128 chars, will be hashed server-side).
         role: Initial role (defaults to CUSTOMER).
     """
+
     username: str = Field(min_length=3, max_length=50)
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
@@ -38,6 +39,7 @@ class UserUpdate(BaseModel):
         email: New email address or None to keep current.
         is_active: New account status or None to keep current.
     """
+
     username: str | None = Field(
         default=None,
         min_length=3,
@@ -65,6 +67,7 @@ class UserResponse(BaseModel):
         is_active: Whether the account is active.
         created_at: Account creation timestamp.
     """
+
     id: UUID
     username: str
     email: EmailStr
@@ -81,6 +84,7 @@ class UserRoleUpdate(BaseModel):
     Attributes:
         role: New role to assign (ADMIN, TECHNICIAN, or CUSTOMER).
     """
+
     role: UserRole
 
 
@@ -96,6 +100,7 @@ class UserHistoryResponse(BaseModel):
         new_value: New value after the change.
         created_at: When the change occurred.
     """
+
     id: UUID
     user_id: UUID
     changed_by_id: UUID
