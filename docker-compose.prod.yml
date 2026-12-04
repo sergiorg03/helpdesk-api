@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: helpdesk
       POSTGRES_USER: helpdesk_user
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -28,6 +28,20 @@ services:
       timeout: 3s
       retries: 5
 
+  migrate:
+    image: ghcr.io/sergiorg03/helpdesk-api:latest
+    pull_policy: always
+    container_name: helpdesk-migrate-prod
+    env_file:
+      - .env.prod
+    environment:
+      DATABASE_URL: postgresql+psycopg://helpdesk_user:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/helpdesk
+    depends_on:
+      db:
+        condition: service_healthy
+    command: alembic upgrade head
+    restart: "no"
+
   api:
     image: ghcr.io/sergiorg03/helpdesk-api:latest
     pull_policy: always
@@ -36,7 +50,7 @@ services:
     env_file:
       - .env.prod
     environment:
-      DATABASE_URL: postgresql+psycopg://helpdesk_user:${POSTGRES_PASSWORD}@db:5432/helpdesk
+      DATABASE_URL: postgresql+psycopg://helpdesk_user:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/helpdesk
       REDIS_URL: redis://redis:6379/0
     ports:
       - "127.0.0.1:8000:8000"
@@ -45,9 +59,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    command: >
-      sh -c "alembic upgrade head &&
-             uvicorn app.main:app --host 0.0.0.0 --port 8000"
+      migrate:
+        condition: service_completed_successfully
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000
 
   worker:
     image: ghcr.io/sergiorg03/helpdesk-api:latest
@@ -57,15 +71,15 @@ services:
     env_file:
       - .env.prod
     environment:
-      DATABASE_URL: postgresql+psycopg://helpdesk_user:${POSTGRES_PASSWORD}@db:5432/helpdesk
+      DATABASE_URL: postgresql+psycopg://helpdesk_user:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/helpdesk
       REDIS_URL: redis://redis:6379/0
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
-      api:
-        condition: service_started
+      migrate:
+        condition: service_completed_successfully
     command: celery -A app.core.celery_app:celery_app worker --loglevel=info
 
   beat:
@@ -76,7 +90,7 @@ services:
     env_file:
       - .env.prod
     environment:
-      DATABASE_URL: postgresql+psycopg://helpdesk_user:${POSTGRES_PASSWORD}@db:5432/helpdesk
+      DATABASE_URL: postgresql+psycopg://helpdesk_user:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/helpdesk
       REDIS_URL: redis://redis:6379/0
     volumes:
       - celerybeat_data:/var/lib/celery
@@ -85,8 +99,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      api:
-        condition: service_started
+      migrate:
+        condition: service_completed_successfully
     command: celery -A app.core.celery_app:celery_app beat --loglevel=info --schedule=/var/lib/celery/celerybeat-schedule
 
 volumes:
