@@ -1,7 +1,8 @@
 from __future__ import annotations
-from typing import TYPE_CHECKING
+
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import DateTime, ForeignKey, String, Text, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 if TYPE_CHECKING:
-    from app.models import User, Ticket
+    from app.models import Ticket, User
 
 
 class TicketHistory(Base):
@@ -70,10 +71,10 @@ class TicketHistory(Base):
     )
 
     # Relationships
-    ticket: Mapped["Ticket"] = relationship(
+    ticket: Mapped[Ticket] = relationship(
         back_populates="history",
     )
 
-    changed_by: Mapped["User"] = relationship(
+    changed_by: Mapped[User] = relationship(
         back_populates="ticket_history",
     )

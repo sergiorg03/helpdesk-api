@@ -1,11 +1,10 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import jwt
 from pwdlib import PasswordHash
 
 from app.core.config import settings
-
 
 password_hash = PasswordHash.recommended()  # Argon2id via pwdlib
 
@@ -56,7 +55,7 @@ def create_access_token(
             minutes=settings.access_token_expire_minutes
         )
 
-    expire = datetime.now(timezone.utc) + expires_delta
+    expire = datetime.now(UTC) + expires_delta
 
     payload: dict[str, Any] = {
         "sub": subject,

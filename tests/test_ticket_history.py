@@ -1,6 +1,7 @@
+from uuid import uuid4
+
 import pytest
 from fastapi import HTTPException
-from uuid import uuid4
 
 from app.models import User
 from app.services import ticket as ticket_service

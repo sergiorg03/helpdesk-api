@@ -3,15 +3,16 @@ from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.security import hash_password
 from app.models import User, UserHistory
 from app.models.enums import UserRole
 from app.repositories import (
     user as user_repository,
+)
+from app.repositories import (
     user_history as user_history_repository,
 )
-from app.schemas import UserUpdate, UserRoleUpdate, UserCreate
-
-from app.core.security import hash_password
+from app.schemas import UserCreate, UserRoleUpdate, UserUpdate
 
 
 def get_users(

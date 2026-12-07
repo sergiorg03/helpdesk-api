@@ -1,10 +1,9 @@
 import pytest
-
 from fastapi import HTTPException
 
 from app.models import User
-from app.services import ticket as ticket_service
 from app.repositories import ticket as ticket_repository
+from app.services import ticket as ticket_service
 
 
 def create_test_user(db_session, username, role):

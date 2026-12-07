@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import select, func, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.models import User

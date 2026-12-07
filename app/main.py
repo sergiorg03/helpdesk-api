@@ -1,8 +1,9 @@
 from fastapi import FastAPI
+
 from app.api.routes.auth import router as auth_router
-from app.api.routes.tickets import router as tickets_router
 from app.api.routes.comments import router as comments_router
 from app.api.routes.ticket_history import router as ticket_history_router
+from app.api.routes.tickets import router as tickets_router
 from app.api.routes.users import router as user_router
 
 app = FastAPI(

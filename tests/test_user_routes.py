@@ -1,7 +1,6 @@
-import pytest
 
-from app.models import User
 from app.core.security import create_access_token
+from app.models import User
 
 
 def create_test_user(db_session, username, role, is_active=True):
