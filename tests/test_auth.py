@@ -255,3 +255,29 @@ def test_inactive_user_cannot_use_existing_token(client, db_session):
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Inactive user"
+
+
+def test_get_current_user_with_invalid_user_id(client):
+    token = create_access_token(subject="not-a-valid-uuid")
+
+    response = client.get(
+        "/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Could not validate credentials"
+
+
+def test_get_current_user_with_nonexistent_user(client):
+    token = create_access_token(
+        subject="00000000-0000-0000-0000-000000000001",
+    )
+
+    response = client.get(
+        "/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Could not validate credentials"

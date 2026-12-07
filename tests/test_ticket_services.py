@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import pytest
 from fastapi import HTTPException
 
@@ -314,3 +316,23 @@ def test_ticket_unassignment_does_not_enqueue_notification(db_session, monkeypat
     )
 
     assert calls == []
+
+
+def test_get_nonexistent_ticket_returns_404(db_session):
+    customer = create_test_user(db_session, "customer_missing", "CUSTOMER")
+
+    with pytest.raises(HTTPException) as exc:
+        ticket_service.get_ticket(db_session, uuid4(), customer)
+
+    assert exc.value.status_code == 404
+    assert exc.value.detail == "Ticket not found"
+
+
+def test_admin_cannot_delete_nonexistent_ticket(db_session):
+    admin = create_test_user(db_session, "admin_missing", "ADMIN")
+
+    with pytest.raises(HTTPException) as exc:
+        ticket_service.delete_ticket(db_session, uuid4(), admin)
+
+    assert exc.value.status_code == 404
+    assert exc.value.detail == "Ticket not found"

@@ -1,8 +1,11 @@
+from uuid import uuid4
+
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import select
 
 from app.core.security import verify_password
-from app.models import User
+from app.models import User, UserHistory
 from app.models.enums import UserRole
 from app.repositories import user as user_repository
 from app.schemas import UserCreate, UserRoleUpdate, UserUpdate
@@ -344,3 +347,98 @@ def test_customer_cannot_access_another_users_history(db_session):
         )
 
     assert exc.value.status_code == 403
+
+
+def test_update_user_rejects_duplicate_username(db_session):
+    admin = create_test_user(db_session, "admin", UserRole.ADMIN)
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+    create_test_user(db_session, "existing", UserRole.CUSTOMER)
+
+    with pytest.raises(HTTPException) as exc:
+        user_service.update_user(
+            db_session,
+            customer.id,
+            UserUpdate(username="existing"),
+            admin,
+        )
+
+    assert exc.value.status_code == 409
+    assert exc.value.detail == "Username already exists"
+
+
+def test_update_user_rejects_duplicate_email(db_session):
+    admin = create_test_user(db_session, "admin", UserRole.ADMIN)
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+    existing = create_test_user(db_session, "existing", UserRole.CUSTOMER)
+
+    with pytest.raises(HTTPException) as exc:
+        user_service.update_user(
+            db_session,
+            customer.id,
+            UserUpdate(email=existing.email),
+            admin,
+        )
+
+    assert exc.value.status_code == 409
+    assert exc.value.detail == "Email already exists"
+
+
+def test_admin_cannot_change_role_of_nonexistent_user(db_session):
+    admin = create_test_user(db_session, "admin", UserRole.ADMIN)
+
+    with pytest.raises(HTTPException) as exc:
+        user_service.update_user_role(
+            db_session,
+            uuid4(),
+            UserRoleUpdate(role=UserRole.TECHNICIAN),
+            admin,
+        )
+
+    assert exc.value.status_code == 404
+    assert exc.value.detail == "User not found"
+
+
+def test_get_nonexistent_user_returns_404(db_session):
+    admin = create_test_user(db_session, "admin", UserRole.ADMIN)
+
+    with pytest.raises(HTTPException) as exc:
+        user_service.get_user(db_session, uuid4(), admin)
+
+    assert exc.value.status_code == 404
+    assert exc.value.detail == "User not found"
+
+
+def test_customer_cannot_change_user_role(db_session):
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+    another_customer = create_test_user(
+        db_session, "another_customer", UserRole.CUSTOMER
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        user_service.update_user_role(
+            db_session,
+            another_customer.id,
+            UserRoleUpdate(role=UserRole.TECHNICIAN),
+            customer,
+        )
+
+    assert exc.value.status_code == 403
+    assert exc.value.detail == "Only administrators can change user roles"
+
+
+def test_updating_user_with_same_value_does_not_record_history(db_session):
+    customer = create_test_user(db_session, "customer", UserRole.CUSTOMER)
+
+    updated = user_service.update_user(
+        db_session,
+        customer.id,
+        UserUpdate(username="customer"),
+        customer,
+    )
+
+    history = db_session.scalars(
+        select(UserHistory).where(UserHistory.user_id == customer.id)
+    ).all()
+
+    assert updated.username == "customer"
+    assert history == []
