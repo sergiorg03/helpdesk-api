@@ -12,7 +12,7 @@ from app.core.rate_limit import (
     register_login_attempt,
     reset_login_attempts,
 )
-from app.core.security import create_access_token, verify_password
+from app.core.security import DUMMY_PASSWORD_HASH, create_access_token, verify_password
 from app.db.dependencies import get_db
 from app.models import User
 from app.models.enums import UserRole
@@ -47,10 +47,14 @@ def login(
 
     user = db.scalar(select(User).where(User.username == form_data.username))
 
-    if user is None or not verify_password(
+    hashed_password = user.hashed_password if user is not None else DUMMY_PASSWORD_HASH
+
+    password_valid = verify_password(
         form_data.password,
-        user.hashed_password,
-    ):
+        hashed_password,
+    )
+
+    if user is None or not password_valid:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",

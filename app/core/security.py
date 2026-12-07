@@ -1,3 +1,4 @@
+import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -35,6 +36,9 @@ def verify_password(
         True if password matches, False otherwise.
     """
     return password_hash.verify(plain_password, hashed_password)
+
+
+DUMMY_PASSWORD_HASH = password_hash.hash(secrets.token_urlsafe(32))
 
 
 def create_access_token(
