@@ -1,14 +1,11 @@
 import smtplib
+from datetime import UTC, datetime, timedelta
 
 from app.core.celery_app import celery_app
 from app.core.config import settings
-from app.services.email import send_email
-
-from datetime import datetime, timedelta, timezone
-
 from app.db.session import SessionLocal
 from app.models import Ticket
-from app.models.enums import TicketStatus
+from app.services.email import send_email
 
 
 @celery_app.task(name="notifications.test_notification")
@@ -74,7 +71,7 @@ def check_ticket_reminders() -> int:
     Returns:
         Number of reminder emails sent.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     cutoff = now - timedelta(hours=settings.TICKET_REMINDER_INTERVAL_HOURS)
 
     db = SessionLocal()

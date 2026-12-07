@@ -1,15 +1,13 @@
 import pytest
-
 from fastapi import HTTPException
 
 from app.models.enums import UserRole
-from app.schemas import UserUpdate, UserRoleUpdate
+from app.schemas import UserRoleUpdate, UserUpdate
 from app.services.user import (
+    get_user_history,
     update_user,
     update_user_role,
-    get_user_history,
 )
-
 from tests.test_user_services import create_test_user
 
 

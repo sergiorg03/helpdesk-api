@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 if TYPE_CHECKING:
-    from app.models import Ticket, Comment, TicketHistory, UserHistory
+    from app.models import Comment, Ticket, TicketHistory, UserHistory
 
 
 class User(Base):
@@ -68,30 +69,30 @@ class User(Base):
     )
 
     # Relationships
-    created_tickets: Mapped[list["Ticket"]] = relationship(
+    created_tickets: Mapped[list[Ticket]] = relationship(
         back_populates="created_by",
         foreign_keys="Ticket.created_by_id",
     )
 
-    assigned_tickets: Mapped[list["Ticket"]] = relationship(
+    assigned_tickets: Mapped[list[Ticket]] = relationship(
         back_populates="assigned_to",
         foreign_keys="Ticket.assigned_to_id",
     )
 
-    comments: Mapped[list["Comment"]] = relationship(
+    comments: Mapped[list[Comment]] = relationship(
         back_populates="user",
     )
 
-    ticket_history: Mapped[list["TicketHistory"]] = relationship(
+    ticket_history: Mapped[list[TicketHistory]] = relationship(
         back_populates="changed_by",
     )
 
-    user_history: Mapped[list["UserHistory"]] = relationship(
+    user_history: Mapped[list[UserHistory]] = relationship(
         back_populates="user",
         foreign_keys="UserHistory.user_id",
     )
 
-    user_history_changes: Mapped[list["UserHistory"]] = relationship(
+    user_history_changes: Mapped[list[UserHistory]] = relationship(
         back_populates="changed_by",
         foreign_keys="UserHistory.changed_by_id",
     )

@@ -3,8 +3,8 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.models import TicketHistory, User
-from app.services import ticket as ticket_service
 from app.repositories import ticket_history as history_repository
+from app.services import ticket as ticket_service
 
 
 def get_ticket_history(

@@ -1,7 +1,7 @@
 from uuid import uuid4
 
 from app.core.security import create_access_token
-from app.models import User, Ticket
+from app.models import Ticket, User
 from app.models.enums import UserRole
 
 

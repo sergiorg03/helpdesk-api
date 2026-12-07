@@ -9,11 +9,11 @@ from app.db.dependencies import get_db
 from app.models import User
 from app.models.enums import UserRole
 from app.schemas import (
-    UserResponse,
     UserCreate,
-    UserUpdate,
-    UserRoleUpdate,
     UserHistoryResponse,
+    UserResponse,
+    UserRoleUpdate,
+    UserUpdate,
 )
 from app.services import user as user_service
 

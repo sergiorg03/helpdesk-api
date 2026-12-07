@@ -2,16 +2,12 @@ import pytest
 from fastapi import HTTPException
 
 from app.core.security import verify_password
-
 from app.models import User
 from app.models.enums import UserRole
-
-from app.schemas import UserUpdate, UserRoleUpdate, UserCreate
-
+from app.repositories import user as user_repository
+from app.schemas import UserCreate, UserRoleUpdate, UserUpdate
 from app.services import user as user_service
 from app.services.user import create_user
-
-from app.repositories import user as user_repository
 
 
 def create_test_user(db_session, username, role, is_active=True):

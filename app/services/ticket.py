@@ -3,17 +3,17 @@ from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.models import Ticket, User, TicketHistory
+from app.models import Ticket, TicketHistory, User
 from app.models.enums import UserRole
-
 from app.repositories import (
     ticket as ticket_repository,
+)
+from app.repositories import (
     ticket_history as history_repository,
+)
+from app.repositories import (
     user as user_repository,
 )
-
-from app.schemas import TicketUpdate
-
 from app.tasks.notifications import send_email_task
 
 
@@ -173,12 +173,11 @@ def update_ticket(
             detail="You cannot update these fields",
         )
 
-    if is_technician:
-        if ticket.assigned_to_id != current_user.id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Technicians can only update their assigned tickets",
-            )
+    if is_technician and ticket.assigned_to_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Technicians can only update their assigned tickets",
+        )
 
     if "assigned_to_id" in update_data:
         assigned_to_id = update_data["assigned_to_id"]
