@@ -40,7 +40,12 @@ def get_current_user(
 
     try:
         payload = decode_access_token(token)
-        user_id = UUID(payload["sub"])
+        subject = payload.get("sub")
+
+        if not isinstance(subject, str):
+            raise credentials_exception
+
+        user_id = UUID(subject)
     except (jwt.InvalidTokenError, KeyError, ValueError):
         raise credentials_exception
 

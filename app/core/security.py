@@ -51,9 +51,7 @@ def create_access_token(
         Encoded JWT string.
     """
     if expires_delta is None:
-        expires_delta = timedelta(
-            minutes=settings.access_token_expire_minutes
-        )
+        expires_delta = timedelta(minutes=settings.access_token_expire_minutes)
 
     expire = datetime.now(UTC) + expires_delta
 
@@ -76,13 +74,15 @@ def decode_access_token(token: str) -> dict[str, Any]:
         token: Encoded JWT string.
 
     Returns:
-        Decoded payload dictionary containing 'sub' and 'exp'.
+        Decoded payload containing the required 'sub' and 'exp' claims.
 
     Raises:
-        jwt.InvalidTokenError: If token is invalid, expired, or malformed.
+        jwt.InvalidTokenError: If the token is invalid, expired,
+            malformed, or missing required claims.
     """
     return jwt.decode(
         token,
         settings.secret_key,
         algorithms=[settings.algorithm],
+        options={"require": ["sub", "exp"]},
     )
