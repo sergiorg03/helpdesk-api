@@ -7,6 +7,7 @@ from redis.exceptions import RedisError
 from app.core.config import settings
 from app.core.security import create_access_token, decode_access_token, hash_password
 from app.models import User
+from app.models.enums import UserRole
 
 
 def test_login_success(client, db_session):
@@ -482,3 +483,53 @@ def test_get_current_user_with_non_string_subject(
 
     assert response.status_code == 401
     assert response.json()["detail"] == ("Could not validate credentials")
+
+
+def test_login_nonexistent_user_verifies_dummy_password(client, monkeypatch):
+    from app.core.security import DUMMY_PASSWORD_HASH
+
+    calls = []
+
+    def mock_verify_password(plain_password, hashed_password):
+        calls.append((plain_password, hashed_password))
+        return False
+
+    monkeypatch.setattr(
+        "app.api.routes.auth.verify_password",
+        mock_verify_password,
+    )
+
+    response = client.post(
+        "/auth/login",
+        data={
+            "username": "nonexistent",
+            "password": "WrongPassword123!",
+        },
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Incorrect username or password"
+    assert len(calls) == 1
+    assert calls[0][1] == DUMMY_PASSWORD_HASH
+
+
+def test_login_wrong_password_returns_same_response(client, db_session):
+    user = User(
+        username="testuser",
+        email="test@example.com",
+        hashed_password=hash_password("CorrectPassword123!"),
+        role=UserRole.CUSTOMER,
+    )
+    db_session.add(user)
+    db_session.commit()
+
+    response = client.post(
+        "/auth/login",
+        data={
+            "username": "testuser",
+            "password": "WrongPassword123!",
+        },
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Incorrect username or password"
