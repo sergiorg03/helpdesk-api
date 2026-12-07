@@ -1,10 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
+from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user
+from app.core.config import settings
 from app.core.permissions import require_roles
+from app.core.rate_limit import (
+    get_redis_client,
+    register_login_attempt,
+    reset_login_attempts,
+)
 from app.core.security import create_access_token, verify_password
 from app.db.dependencies import get_db
 from app.models import User
@@ -16,24 +23,28 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 @router.post("/login", response_model=Token)
 def login(
+    request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
-    """Authenticate user and return JWT access token.
+    client_ip = request.client.host if request.client else "unknown"
 
-    Accepts form data with username and password (OAuth2 password flow).
-    Returns Bearer token for subsequent authenticated requests.
+    redis_client = get_redis_client()
 
-    Args:
-        form_data: Username/password from request body.
-        db: Database session.
+    try:
+        attempts = register_login_attempt(redis_client, client_ip)
 
-    Returns:
-        Token with access_token and token_type.
+        if attempts > settings.login_max_attempts:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many login attempts. Try again later.",
+            )
+    except RedisError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service temporarily unavailable",
+        )
 
-    Raises:
-        HTTPException: 401 for invalid credentials, 403 for inactive user.
-    """
     user = db.scalar(select(User).where(User.username == form_data.username))
 
     if user is None or not verify_password(
@@ -44,6 +55,14 @@ def login(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    try:
+        reset_login_attempts(redis_client, client_ip)
+    except RedisError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service temporarily unavailable",
         )
 
     if not user.is_active:
