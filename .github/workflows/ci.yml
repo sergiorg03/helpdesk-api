@@ -51,8 +51,8 @@ jobs:
       - name: Lint with Ruff
         run: uv run ruff check .
 
-      - name: Run tests
-        run: uv run pytest -v
+      - name: Run tests with coverage
+        run: uv run pytest -v --cov=app --cov-report=term-missing --cov-fail-under=80
 
   build-and-push:
     name: Build and publish Docker image
