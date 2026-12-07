@@ -1,5 +1,9 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
+import jwt
+import pytest
+
+from app.core.config import settings
 from app.core.security import create_access_token, decode_access_token, hash_password
 from app.models import User
 
@@ -272,6 +276,61 @@ def test_get_current_user_with_invalid_user_id(client):
 def test_get_current_user_with_nonexistent_user(client):
     token = create_access_token(
         subject="00000000-0000-0000-0000-000000000001",
+    )
+
+    response = client.get(
+        "/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Could not validate credentials"
+
+
+def test_decode_token_without_subject():
+    token = jwt.encode(
+        {"exp": datetime.now(UTC) + timedelta(minutes=5)},
+        settings.secret_key,
+        algorithm=settings.algorithm,
+    )
+
+    with pytest.raises(jwt.MissingRequiredClaimError):
+        decode_access_token(token)
+
+
+def test_decode_token_without_expiration():
+    token = jwt.encode(
+        {"sub": "00000000-0000-0000-0000-000000000001"},
+        settings.secret_key,
+        algorithm=settings.algorithm,
+    )
+
+    with pytest.raises(jwt.MissingRequiredClaimError):
+        decode_access_token(token)
+
+
+def test_decode_token_with_invalid_signature():
+    token = jwt.encode(
+        {
+            "sub": "00000000-0000-0000-0000-000000000001",
+            "exp": datetime.now(UTC) + timedelta(minutes=5),
+        },
+        "this-is-a-different-secret-key-for-testing",
+        algorithm=settings.algorithm,
+    )
+
+    with pytest.raises(jwt.InvalidTokenError):
+        decode_access_token(token)
+
+
+def test_get_current_user_with_non_string_subject(client):
+    token = jwt.encode(
+        {
+            "sub": 12345,
+            "exp": datetime.now(UTC) + timedelta(minutes=5),
+        },
+        settings.secret_key,
+        algorithm=settings.algorithm,
     )
 
     response = client.get(

@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -8,7 +10,7 @@ class Settings(BaseSettings):
     database_url: str = Field(min_length=1)
 
     secret_key: str = Field(min_length=32)
-    algorithm: str = "HS256"
+    algorithm: Literal["HS256"] = "HS256"
     access_token_expire_minutes: int = Field(default=30, gt=0)
 
     # Redis
