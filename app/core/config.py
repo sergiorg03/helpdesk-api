@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     algorithm: Literal["HS256"] = "HS256"
     access_token_expire_minutes: int = Field(default=30, gt=0)
 
+    # Login rate limiting
+    login_max_attempts: int = Field(default=5, gt=0)
+    login_window_seconds: int = Field(default=900, gt=0)
+
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"
 

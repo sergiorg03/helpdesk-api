@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
+from redis.exceptions import RedisError
 
 from app.core.config import settings
 from app.core.security import create_access_token, decode_access_token, hash_password
@@ -323,7 +324,7 @@ def test_decode_token_with_invalid_signature():
         decode_access_token(token)
 
 
-def test_get_current_user_with_non_string_subject(client):
+'''def test_get_current_user_with_non_string_subject(client):
     token = jwt.encode(
         {
             "sub": 12345,
@@ -339,4 +340,145 @@ def test_get_current_user_with_non_string_subject(client):
     )
 
     assert response.status_code == 401
-    assert response.json()["detail"] == "Could not validate credentials"
+    assert response.json()["detail"] == "Could not validate credentials"'''
+
+
+def test_login_rate_limit_returns_429(client, mock_redis_client):
+    mock_redis_client.eval.return_value = 6
+
+    response = client.post(
+        "/auth/login",
+        data={
+            "username": "testuser",
+            "password": "WrongPassword123!",
+        },
+    )
+
+    assert response.status_code == 429
+    mock_redis_client.eval.assert_called_once()
+
+
+def test_failed_login_registers_attempt(client, mock_redis_client):
+    response = client.post(
+        "/auth/login",
+        data={
+            "username": "unknown_user",
+            "password": "WrongPassword123!",
+        },
+    )
+
+    assert response.status_code == 401
+    mock_redis_client.eval.assert_called_once()
+
+
+def test_successful_login_resets_attempts(
+    client,
+    db_session,
+    mock_redis_client,
+):
+    user = User(
+        username="rate_limit_test",
+        email="rate_limit@example.com",
+        hashed_password=hash_password("TestPassword123!"),
+        role="CUSTOMER",
+    )
+
+    db_session.add(user)
+    db_session.commit()
+
+    response = client.post(
+        "/auth/login",
+        data={
+            "username": "rate_limit_test",
+            "password": "TestPassword123!",
+        },
+    )
+
+    assert response.status_code == 200
+    mock_redis_client.delete.assert_called_once_with("login:failed:testclient")
+
+
+def test_login_returns_503_when_redis_is_unavailable(
+    client,
+    mock_redis_client,
+):
+    mock_redis_client.eval.side_effect = RedisError("Redis unavailable")
+
+    response = client.post(
+        "/auth/login",
+        data={
+            "username": "testuser",
+            "password": "WrongPassword123!",
+        },
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "Authentication service temporarily unavailable"
+    )
+
+
+def test_login_returns_503_when_registering_attempt_fails(
+    client,
+    mock_redis_client,
+):
+    mock_redis_client.eval.side_effect = RedisError("Redis unavailable")
+
+    response = client.post(
+        "/auth/login",
+        data={
+            "username": "unknown_user",
+            "password": "WrongPassword123!",
+        },
+    )
+
+    assert response.status_code == 503
+
+
+def test_login_returns_503_when_resetting_attempts_fails(
+    client,
+    db_session,
+    mock_redis_client,
+):
+    user = User(
+        username="redis_reset_test",
+        email="redis_reset@example.com",
+        hashed_password=hash_password("TestPassword123!"),
+        role="CUSTOMER",
+    )
+
+    db_session.add(user)
+    db_session.commit()
+
+    mock_redis_client.delete.side_effect = RedisError("Redis unavailable")
+
+    response = client.post(
+        "/auth/login",
+        data={
+            "username": "redis_reset_test",
+            "password": "TestPassword123!",
+        },
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "Authentication service temporarily unavailable"
+    )
+
+
+def test_get_current_user_with_non_string_subject(
+    client,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "app.api.dependencies.decode_access_token",
+        lambda token: {"sub": 12345},
+    )
+
+    response = client.get(
+        "/auth/me",
+        headers={"Authorization": "Bearer valid.test.token"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == ("Could not validate credentials")

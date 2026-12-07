@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -38,7 +40,19 @@ def db_session():
 
 
 @pytest.fixture
-def client(db_session):
+def mock_redis_client(monkeypatch):
+    redis_client = Mock()
+    redis_client.eval.return_value = 1
+
+    monkeypatch.setattr(
+        "app.api.routes.auth.get_redis_client",
+        lambda: redis_client,
+    )
+    return redis_client
+
+
+@pytest.fixture
+def client(db_session, mock_redis_client):
     def override_get_db():
         yield db_session
 
