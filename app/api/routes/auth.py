@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from redis.exceptions import RedisError
 from sqlalchemy import select
@@ -10,6 +10,7 @@ from app.core.permissions import require_roles
 from app.core.rate_limit import (
     get_redis_client,
     register_login_attempt,
+    register_password_reset_attempt,
     reset_login_attempts,
 )
 from app.core.security import DUMMY_PASSWORD_HASH, create_access_token, verify_password
@@ -17,6 +18,9 @@ from app.db.dependencies import get_db
 from app.models import User
 from app.models.enums import UserRole
 from app.schemas import Token, UserResponse
+from app.schemas.password_reset import PasswordResetConfirm, PasswordResetRequest
+from app.services import password_reset as password_reset_service
+from app.tasks.notifications import send_password_reset_email_task
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -116,3 +120,65 @@ def admin_check():
         Success message if authorized.
     """
     return {"message": "You have administrator permissions"}
+
+
+@router.post("/password-reset/request", status_code=status.HTTP_202_ACCEPTED)
+def request_password_reset(
+    payload: PasswordResetRequest,
+    request: Request,
+):
+    """Request a password reset without revealing whether an email exists."""
+
+    if not settings.password_reset_base_url:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Password reset service is not configured",
+        )
+
+    client_ip = request.client.host if request.client else "unknown"
+    redis_client = get_redis_client()
+
+    try:
+        attempts = register_password_reset_attempt(redis_client, client_ip)
+
+        if attempts > settings.password_reset_max_attempts:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many password reset requests. Try again later.",
+            )
+    except RedisError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service temporarily unavailable",
+        )
+
+    send_password_reset_email_task.delay(to_email=payload.email)
+
+    return {
+        "message": "If the account exists, password reset instructions will be sent."
+    }
+
+
+@router.post(
+    "/password-reset/confirm",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def confirm_password_reset(
+    payload: PasswordResetConfirm,
+    db: Session = Depends(get_db),
+):
+    """Reset a password using a valid single-use token."""
+
+    success = password_reset_service.reset_password(
+        db=db,
+        raw_token=payload.token,
+        new_password=payload.new_password,
+    )
+
+    if not success:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired password reset token",
+        )
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

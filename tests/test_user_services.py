@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -5,11 +6,12 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.core.security import verify_password
-from app.models import User, UserHistory
+from app.models import PasswordResetToken, User, UserHistory
 from app.models.enums import UserRole
 from app.repositories import user as user_repository
 from app.schemas import UserCreate, UserRoleUpdate, UserUpdate
 from app.services import user as user_service
+from app.services.password_reset import create_password_reset_token, reset_password
 from app.services.user import create_user
 
 
@@ -490,3 +492,179 @@ def test_change_password_rejects_wrong_current_password(db_session):
     assert exc_info.value.status_code == 400
     assert user.hashed_password == original_hash
     assert user.token_version == 0
+
+
+def test_create_password_reset_token(db_session):
+    user = User(
+        username="reset_service",
+        email="reset-service@example.com",
+        hashed_password="old_hash",
+        role=UserRole.CUSTOMER,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    raw_token = create_password_reset_token(db_session, user)
+
+    assert raw_token
+    assert len(raw_token) > 20
+
+    stored_token = db_session.query(PasswordResetToken).filter_by(user_id=user.id).one()
+
+    assert stored_token.token_hash != raw_token
+    assert stored_token.used_at is None
+    assert stored_token.expires_at.replace(tzinfo=UTC) > datetime.now(UTC)
+
+
+def test_create_password_reset_token_replaces_previous_token(
+    db_session,
+):
+    user = User(
+        username="reset_replace",
+        email="reset-replace@example.com",
+        hashed_password="old_hash",
+        role=UserRole.CUSTOMER,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    first_token = create_password_reset_token(db_session, user)
+    second_token = create_password_reset_token(db_session, user)
+
+    assert first_token != second_token
+
+    stored_tokens = (
+        db_session.query(PasswordResetToken).filter_by(user_id=user.id).all()
+    )
+
+    assert len(stored_tokens) == 1
+    assert reset_password(db_session, first_token, "NewPassword123!") is False
+
+
+def test_reset_password_invalid_token(db_session):
+    assert (
+        reset_password(
+            db_session,
+            "invalid-token",
+            "NewPassword123!",
+        )
+        is False
+    )
+
+
+def test_reset_password_expired_token(db_session):
+    import hashlib
+    import secrets
+
+    user = User(
+        username="expired_reset",
+        email="expired-reset@example.com",
+        hashed_password="old_hash",
+        role=UserRole.CUSTOMER,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+
+    expired_token = PasswordResetToken(
+        user_id=user.id,
+        token_hash=token_hash,
+        expires_at=datetime.now(UTC) - timedelta(minutes=1),
+    )
+    db_session.add(expired_token)
+    db_session.commit()
+
+    assert (
+        reset_password(
+            db_session,
+            raw_token,
+            "NewPassword123!",
+        )
+        is False
+    )
+
+
+def test_reset_password_inactive_user(db_session):
+
+    user = User(
+        username="inactive_reset_service",
+        email="inactive-reset-service@example.com",
+        hashed_password="old_hash",
+        role=UserRole.CUSTOMER,
+        is_active=False,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    raw_token = create_password_reset_token(db_session, user)
+
+    assert (
+        reset_password(
+            db_session,
+            raw_token,
+            "NewPassword123!",
+        )
+        is False
+    )
+
+
+def test_reset_password_success(db_session):
+    user = User(
+        username="successful_reset",
+        email="successful-reset@example.com",
+        hashed_password="old_hash",
+        role=UserRole.CUSTOMER,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    raw_token = create_password_reset_token(db_session, user)
+
+    result = reset_password(
+        db_session,
+        raw_token,
+        "NewPassword123!",
+    )
+
+    assert result is True
+
+    db_session.refresh(user)
+
+    assert user.token_version == 1
+    assert user.hashed_password != "old_hash"
+
+    stored_token = db_session.query(PasswordResetToken).filter_by(user_id=user.id).one()
+    assert stored_token.used_at is not None
+
+
+def test_reset_password_user_missing(db_session):
+    import hashlib
+    import secrets
+    import uuid
+
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+
+    reset_token = PasswordResetToken(
+        user_id=uuid.uuid4(),
+        token_hash=token_hash,
+        expires_at=datetime.now(UTC) + timedelta(minutes=15),
+    )
+    db_session.add(reset_token)
+    db_session.commit()
+
+    assert (
+        reset_password(
+            db_session,
+            raw_token,
+            "NewPassword123!",
+        )
+        is False
+    )

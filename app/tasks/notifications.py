@@ -1,10 +1,13 @@
 import smtplib
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import select
+
 from app.core.celery_app import celery_app
 from app.core.config import settings
 from app.db.session import SessionLocal
-from app.models import Ticket
+from app.models import Ticket, User
+from app.services import password_reset as password_reset_service
 from app.services.email import send_email
 
 
@@ -94,6 +97,9 @@ def check_ticket_reminders() -> int:
         for ticket in tickets:
             technician = ticket.assigned_to
 
+            if technician is None:
+                continue
+
             send_email_task.delay(
                 to_email=technician.email,
                 subject=f"Pending ticket reminder: {ticket.title}",
@@ -110,6 +116,53 @@ def check_ticket_reminders() -> int:
         db.commit()
 
         return len(tickets)
+
+    finally:
+        db.close()
+
+
+@celery_app.task(
+    name="notifications.send_password_reset_email",
+    autoretry_for=(smtplib.SMTPException, OSError),
+    retry_backoff=True,
+    retry_kwargs={"max_retries": 3},
+)
+def send_password_reset_email_task(to_email: str) -> str:
+    """Generate and send a password reset email when the account exists."""
+
+    db = SessionLocal()
+
+    try:
+        user = db.scalar(select(User).where(User.email == to_email))
+
+        if user is None or not user.is_active:
+            return "Password reset request processed"
+
+        if not settings.password_reset_base_url:
+            raise ValueError("PASSWORD_RESET_BASE_URL is not configured")
+
+        raw_token = password_reset_service.create_password_reset_token(
+            db=db,
+            user=user,
+        )
+
+        reset_url = f"{settings.password_reset_base_url.rstrip('/')}?token={raw_token}"
+
+        send_email(
+            to_email=user.email,
+            subject="HelpDesk API - Password reset",
+            body=(
+                "Hello,\n\n"
+                "We received a request to reset your password.\n\n"
+                f"Use the following link to reset it:\n{reset_url}\n\n"
+                "This link expires in "
+                f"{settings.password_reset_token_expire_minutes} minutes "
+                "and can only be used once.\n\n"
+                "If you did not request this change, ignore this email.\n"
+            ),
+        )
+
+        return f"Password reset email sent to {user.email}"
 
     finally:
         db.close()

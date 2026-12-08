@@ -43,3 +43,26 @@ def reset_login_attempts(
 ) -> None:
     """Reset login attempts after successful authentication."""
     redis_client.delete(f"login:failed:{client_ip}")
+
+
+def register_password_reset_attempt(
+    redis_client: Redis,
+    client_ip: str,
+) -> int:
+    """Atomically register a password reset request."""
+    script = """
+    local attempts = redis.call("INCR", KEYS[1])
+
+    if attempts == 1 then
+        redis.call("EXPIRE", KEYS[1], ARGV[1])
+    end
+
+    return attempts
+    """
+
+    return redis_client.eval(
+        script,
+        1,
+        f"password_reset:request:{client_ip}",
+        settings.password_reset_window_seconds,
+    )
