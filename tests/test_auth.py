@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from unittest.mock import Mock
 
 import jwt
 import pytest
@@ -6,8 +7,9 @@ from redis.exceptions import RedisError
 
 from app.core.config import settings
 from app.core.security import create_access_token, decode_access_token, hash_password
-from app.models import User
+from app.models import PasswordResetToken, User
 from app.models.enums import UserRole
+from app.services import password_reset as password_reset_service
 
 
 def test_login_success(client, db_session):
@@ -533,3 +535,264 @@ def test_login_wrong_password_returns_same_response(client, db_session):
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Incorrect username or password"
+
+
+def test_password_reset_request_existing_user(
+    client,
+    db_session,
+    monkeypatch,
+):
+    user = User(
+        username="reset_user",
+        email="reset@example.com",
+        hashed_password=hash_password("OldPassword123!"),
+        role=UserRole.CUSTOMER,
+    )
+    db_session.add(user)
+    db_session.commit()
+
+    monkeypatch.setattr(
+        settings,
+        "password_reset_base_url",
+        "https://example.com/reset",
+    )
+
+    delay_mock = Mock()
+    monkeypatch.setattr(
+        "app.api.routes.auth.send_password_reset_email_task.delay",
+        delay_mock,
+    )
+
+    response = client.post(
+        "/auth/password-reset/request",
+        json={"email": "reset@example.com"},
+    )
+
+    assert response.status_code == 202
+    assert response.json()["message"] == (
+        "If the account exists, password reset instructions will be sent."
+    )
+
+    delay_mock.assert_called_once_with(to_email="reset@example.com")
+
+    assert db_session.query(PasswordResetToken).filter_by(user_id=user.id).count() == 0
+
+
+def test_password_reset_request_unknown_email(
+    client,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        settings,
+        "password_reset_base_url",
+        "https://example.com/reset",
+    )
+
+    delay_mock = Mock()
+    monkeypatch.setattr(
+        "app.api.routes.auth.send_password_reset_email_task.delay",
+        delay_mock,
+    )
+
+    response = client.post(
+        "/auth/password-reset/request",
+        json={"email": "unknown@example.com"},
+    )
+
+    assert response.status_code == 202
+    assert response.json()["message"] == (
+        "If the account exists, password reset instructions will be sent."
+    )
+
+    delay_mock.assert_called_once_with(to_email="unknown@example.com")
+
+
+def test_password_reset_request_inactive_user(
+    client,
+    db_session,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        settings,
+        "password_reset_base_url",
+        "https://example.com/reset",
+    )
+
+    user = User(
+        username="inactive_reset",
+        email="inactive-reset@example.com",
+        hashed_password=hash_password("OldPassword123!"),
+        role=UserRole.CUSTOMER,
+        is_active=False,
+    )
+    db_session.add(user)
+    db_session.commit()
+
+    delay_mock = Mock()
+    monkeypatch.setattr(
+        "app.api.routes.auth.send_password_reset_email_task.delay",
+        delay_mock,
+    )
+
+    response = client.post(
+        "/auth/password-reset/request",
+        json={"email": user.email},
+    )
+
+    assert response.status_code == 202
+    assert response.json()["message"] == (
+        "If the account exists, password reset instructions will be sent."
+    )
+
+    delay_mock.assert_called_once_with(to_email=user.email)
+
+    assert (
+        db_session.query(PasswordResetToken).filter_by(user_id=user.id).first() is None
+    )
+
+
+def test_password_reset_request_rate_limit(
+    client,
+    mock_redis_client,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        settings,
+        "password_reset_base_url",
+        "https://example.com/reset",
+    )
+    mock_redis_client.eval.return_value = settings.password_reset_max_attempts + 1
+
+    response = client.post(
+        "/auth/password-reset/request",
+        json={"email": "reset@example.com"},
+    )
+
+    assert response.status_code == 429
+    mock_redis_client.eval.assert_called_once()
+
+
+def test_password_reset_request_redis_unavailable(
+    client,
+    mock_redis_client,
+):
+    mock_redis_client.eval.side_effect = RedisError("Redis unavailable")
+
+    response = client.post(
+        "/auth/password-reset/request",
+        json={"email": "reset@example.com"},
+    )
+
+    assert response.status_code == 503
+
+
+def test_password_reset_confirm_invalid_token(client):
+    response = client.post(
+        "/auth/password-reset/confirm",
+        json={
+            "token": "invalid-token",
+            "new_password": "NewPassword123!",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == ("Invalid or expired password reset token")
+
+
+def test_password_reset_confirm_success(
+    client,
+    db_session,
+):
+    user = User(
+        username="confirm_reset",
+        email="confirm-reset@example.com",
+        hashed_password=hash_password("OldPassword123!"),
+        role=UserRole.CUSTOMER,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    old_token_version = user.token_version
+
+    raw_token = password_reset_service.create_password_reset_token(
+        db=db_session,
+        user=user,
+    )
+
+    response = client.post(
+        "/auth/password-reset/confirm",
+        json={
+            "token": raw_token,
+            "new_password": "NewPassword123!",
+        },
+    )
+
+    assert response.status_code == 204
+
+    db_session.refresh(user)
+
+    assert user.token_version == old_token_version + 1
+    assert user.hashed_password != hash_password("OldPassword123!")
+    assert (
+        password_reset_service.reset_password(
+            db_session,
+            raw_token,
+            "AnotherPassword123!",
+        )
+        is False
+    )
+
+
+def test_password_reset_request_celery_unavailable(
+    client,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        settings,
+        "password_reset_base_url",
+        "https://example.com/reset",
+    )
+
+    def failing_delay(**kwargs):
+        raise RuntimeError("Celery unavailable")
+
+    monkeypatch.setattr(
+        "app.api.routes.auth.send_password_reset_email_task.delay",
+        failing_delay,
+    )
+
+    with pytest.raises(RuntimeError, match="Celery unavailable"):
+        client.post(
+            "/auth/password-reset/request",
+            json={"email": "user@example.com"},
+        )
+
+
+def test_password_reset_request_handles_redis_error(
+    client,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        settings,
+        "password_reset_base_url",
+        "https://example.com/reset",
+    )
+
+    def failing_register(*args, **kwargs):
+        raise RedisError("Redis unavailable")
+
+    monkeypatch.setattr(
+        "app.api.routes.auth.register_password_reset_attempt",
+        failing_register,
+    )
+
+    response = client.post(
+        "/auth/password-reset/request",
+        json={"email": "user@example.com"},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "Authentication service temporarily unavailable"
+    )

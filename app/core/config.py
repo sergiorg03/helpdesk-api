@@ -17,6 +17,12 @@ class Settings(BaseSettings):
     login_max_attempts: int = Field(default=5, gt=0)
     login_window_seconds: int = Field(default=900, gt=0)
 
+    # Password reset
+    password_reset_token_expire_minutes: int = Field(default=15, gt=0)
+    password_reset_max_attempts: int = Field(default=3, gt=0)
+    password_reset_window_seconds: int = Field(default=3600, gt=0)
+    password_reset_base_url: str = ""
+
     # Redis
     REDIS_URL: str = "redis://localhost:6379/0"
 
