@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password
 from app.models import User, UserHistory
 from app.models.enums import UserRole
 from app.repositories import (
@@ -369,3 +369,25 @@ def create_user(
     db.refresh(new_user)
 
     return new_user
+
+
+def change_password(
+    db: Session,
+    current_user: User,
+    current_password: str,
+    new_password: str,
+) -> None:
+    """Change a user's password and invalidate existing access tokens."""
+    if not verify_password(
+        current_password,
+        current_user.hashed_password,
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Current password is incorrect",
+        )
+
+    current_user.hashed_password = hash_password(new_password)
+    current_user.token_version += 1
+
+    db.commit()
