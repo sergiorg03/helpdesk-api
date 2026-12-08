@@ -1,4 +1,3 @@
-
 from app.core.security import create_access_token
 from app.models import User
 
@@ -416,3 +415,105 @@ def test_unauthenticated_user_cannot_access_user_history(client, db_session):
     response = client.get(f"/users/{customer.id}/history")
 
     assert response.status_code == 401
+
+
+def test_user_can_change_password_and_old_token_is_invalidated(
+    client,
+    db_session,
+):
+    from app.core.security import (
+        create_access_token,
+        hash_password,
+        verify_password,
+    )
+
+    user = create_test_user(db_session, "password_user", "CUSTOMER")
+    user.hashed_password = hash_password("OldPassword123")
+    db_session.commit()
+
+    old_headers = get_auth_headers(user)
+
+    response = client.post(
+        "/users/me/change-password",
+        headers=old_headers,
+        json={
+            "current_password": "OldPassword123",
+            "new_password": "NewPassword456",
+        },
+    )
+
+    assert response.status_code == 204
+
+    db_session.refresh(user)
+
+    assert verify_password("NewPassword456", user.hashed_password)
+    assert user.token_version == 1
+
+    old_token_response = client.get(
+        f"/users/{user.id}",
+        headers=old_headers,
+    )
+
+    assert old_token_response.status_code == 401
+
+    new_token = create_access_token(
+        subject=str(user.id),
+        token_version=user.token_version,
+    )
+
+    new_token_response = client.get(
+        f"/users/{user.id}",
+        headers={"Authorization": f"Bearer {new_token}"},
+    )
+
+    assert new_token_response.status_code == 200
+
+
+def test_change_password_rejects_wrong_current_password(client, db_session):
+    from app.core.security import hash_password
+
+    user = create_test_user(db_session, "password_user", "CUSTOMER")
+    user.hashed_password = hash_password("OldPassword123")
+    db_session.commit()
+
+    response = client.post(
+        "/users/me/change-password",
+        headers=get_auth_headers(user),
+        json={
+            "current_password": "WrongPassword123",
+            "new_password": "NewPassword456",
+        },
+    )
+
+    assert response.status_code == 400
+
+
+def test_change_password_requires_authentication(client):
+    response = client.post(
+        "/users/me/change-password",
+        json={
+            "current_password": "OldPassword123",
+            "new_password": "NewPassword456",
+        },
+    )
+
+    assert response.status_code == 401
+
+
+def test_change_password_rejects_same_password(client, db_session):
+    from app.core.security import hash_password
+
+    user = create_test_user(db_session, "password_user", "CUSTOMER")
+    user.hashed_password = hash_password("OldPassword123")
+    db_session.commit()
+
+    response = client.post(
+        "/users/me/change-password",
+        headers=get_auth_headers(user),
+        json={
+            "current_password": "OldPassword123",
+            "new_password": "OldPassword123",
+        },
+    )
+
+    assert response.status_code == 422

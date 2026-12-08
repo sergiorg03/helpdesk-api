@@ -442,3 +442,51 @@ def test_updating_user_with_same_value_does_not_record_history(db_session):
 
     assert updated.username == "customer"
     assert history == []
+
+
+def test_change_password_success(db_session):
+    from app.core.security import hash_password, verify_password
+    from app.services.user import change_password
+
+    user = create_test_user(db_session, "password_user", "CUSTOMER")
+    user.hashed_password = hash_password("OldPassword123")
+    db_session.commit()
+
+    change_password(
+        db=db_session,
+        current_user=user,
+        current_password="OldPassword123",
+        new_password="NewPassword456",
+    )
+
+    db_session.refresh(user)
+
+    assert verify_password("NewPassword456", user.hashed_password)
+    assert not verify_password("OldPassword123", user.hashed_password)
+    assert user.token_version == 1
+
+
+def test_change_password_rejects_wrong_current_password(db_session):
+    import pytest
+    from fastapi import HTTPException
+
+    from app.core.security import hash_password
+    from app.services.user import change_password
+
+    user = create_test_user(db_session, "password_user", "CUSTOMER")
+    user.hashed_password = hash_password("OldPassword123")
+    db_session.commit()
+
+    original_hash = user.hashed_password
+
+    with pytest.raises(HTTPException) as exc_info:
+        change_password(
+            db=db_session,
+            current_user=user,
+            current_password="WrongPassword123",
+            new_password="NewPassword456",
+        )
+
+    assert exc_info.value.status_code == 400
+    assert user.hashed_password == original_hash
+    assert user.token_version == 0

@@ -42,8 +42,7 @@ DUMMY_PASSWORD_HASH = password_hash.hash(secrets.token_urlsafe(32))
 
 
 def create_access_token(
-    subject: str,
-    expires_delta: timedelta | None = None,
+    subject: str, expires_delta: timedelta | None = None, token_version: int = 0,
 ) -> str:
     """Create a signed JWT access token.
 
@@ -62,6 +61,7 @@ def create_access_token(
     payload: dict[str, Any] = {
         "sub": subject,
         "exp": expire,
+        "ver": token_version,
     }
 
     return jwt.encode(

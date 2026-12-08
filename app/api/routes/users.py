@@ -15,6 +15,7 @@ from app.schemas import (
     UserRoleUpdate,
     UserUpdate,
 )
+from app.schemas.user import PasswordChange
 from app.services import user as user_service
 
 router = APIRouter(
@@ -206,4 +207,22 @@ def create_user(
         db,
         user_data=user_data,
         current_user=current_user,
+    )
+
+
+@router.post(
+    "/me/change-password",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def change_password(
+    password_data: PasswordChange,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """Change the authenticated user's password."""
+    user_service.change_password(
+        db=db,
+        current_user=current_user,
+        current_password=password_data.current_password,
+        new_password=password_data.new_password,
     )
