@@ -1,11 +1,13 @@
+# Environment variables and secrets
 .env
 .env.*
-!.env.example
 
+# Git
 .git
 .github
 .gitignore
 
+# Python environments and cache
 .venv
 venv
 __pycache__
@@ -14,9 +16,20 @@ __pycache__
 .ruff_cache
 .mypy_cache
 
+# Testing and coverage
 tests
 .coverage
 htmlcov
 
+# IDE and local configuration
 .idea
 .vscode
+.claude
+CLAUDE.md
+
+# Celery
+celerybeat-schedule*
+
+# Build artifacts
+dist
+build
