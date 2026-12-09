@@ -15,8 +15,10 @@ COPY pyproject.toml uv.lock ./
 
 RUN uv sync --frozen --no-dev --no-install-project
 
-# Create an unprivileged user
-RUN useradd --create-home appuser
+# Create an unprivileged user and prepare Celery Beat storage
+RUN useradd --create-home appuser \
+    && mkdir -p /var/lib/celery \
+    && chown appuser:appuser /var/lib/celery
 
 # Copy application
 COPY --chown=appuser:appuser . .
