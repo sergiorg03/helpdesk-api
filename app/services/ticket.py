@@ -90,35 +90,44 @@ def get_tickets(
     current_user: User,
     skip: int = 0,
     limit: int = 100,
+    status: str | None = None,
+    priority: str | None = None,
+    assignee_id: UUID | None = None,
+    sort_order: str = "desc",
 ) -> list[Ticket]:
-    """Retrieve paginated tickets with role-based filtering.
+    """Retrieve filtered and paginated tickets with role-based visibility."""
+    from sqlalchemy import select
 
-    - ADMIN/TECHNICIAN: See all tickets
-    - CUSTOMER: See only their own tickets
+    statement = select(Ticket)
 
-    Args:
-        db: Database session.
-        current_user: Authenticated user making the request.
-        skip: Number of records to skip.
-        limit: Maximum number of records to return.
-
-    Returns:
-        List of Ticket objects ordered by creation date (newest first).
-    """
+    # Customers can only access tickets they created.
     if current_user.role == UserRole.CUSTOMER:
-        from sqlalchemy import select
+        statement = statement.where(Ticket.created_by_id == current_user.id)
 
-        statement = (
-            select(Ticket)
-            .where(Ticket.created_by_id == current_user.id)
-            .order_by(Ticket.created_at.desc())
-            .offset(skip)
-            .limit(limit)
+    if status is not None:
+        statement = statement.where(Ticket.status == status)
+
+    if priority is not None:
+        statement = statement.where(Ticket.priority == priority)
+
+    if assignee_id is not None:
+        statement = statement.where(Ticket.assigned_to_id == assignee_id)
+
+    # Apply deterministic ordering.
+    if sort_order == "asc":
+        statement = statement.order_by(
+            Ticket.created_at.asc(),
+            Ticket.id.asc(),
+        )
+    else:
+        statement = statement.order_by(
+            Ticket.created_at.desc(),
+            Ticket.id.asc(),
         )
 
-        return list(db.scalars(statement).all())
+    statement = statement.offset(skip).limit(limit)
 
-    return ticket_repository.get_all(db, skip, limit)
+    return list(db.scalars(statement).all())
 
 
 def update_ticket(

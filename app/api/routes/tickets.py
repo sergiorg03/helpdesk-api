@@ -1,3 +1,4 @@
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -10,6 +11,10 @@ from app.schemas.ticket import TicketCreate, TicketResponse, TicketUpdate
 from app.services import ticket as ticket_service
 
 router = APIRouter(prefix="/tickets", tags=["Tickets"])
+
+TicketStatus = Literal["OPEN", "IN_PROGRESS", "PENDING", "CLOSED"]
+TicketPriority = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+SortOrder = Literal["asc", "desc"]
 
 
 @router.post(
@@ -44,30 +49,25 @@ def create_ticket(
 
 @router.get("/", response_model=list[TicketResponse])
 def get_tickets(
-    skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=100, ge=1, le=100),
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
+    status_filter: Annotated[TicketStatus | None, Query(alias="status")] = None,
+    priority_filter: Annotated[TicketPriority | None, Query(alias="priority")] = None,
+    assignee_id: Annotated[UUID | None, Query()] = None,
+    sort_order: Annotated[SortOrder, Query()] = "desc",
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Retrieve paginated tickets with role-based filtering.
-
-    - ADMIN/TECHNICIAN: See all tickets
-    - CUSTOMER: See only their own tickets
-
-    Args:
-        skip: Pagination offset.
-        limit: Maximum results (1-100).
-        db: Database session.
-        current_user: Authenticated user.
-
-    Returns:
-        List of TicketResponse objects.
-    """
+    """Retrieve filtered and paginated tickets with role-based visibility."""
     return ticket_service.get_tickets(
         db=db,
         current_user=current_user,
         skip=skip,
         limit=limit,
+        status=status_filter,
+        priority=priority_filter,
+        assignee_id=assignee_id,
+        sort_order=sort_order,
     )
 
 
