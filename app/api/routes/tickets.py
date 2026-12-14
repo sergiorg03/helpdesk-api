@@ -55,6 +55,7 @@ def get_tickets(
     priority_filter: Annotated[TicketPriority | None, Query(alias="priority")] = None,
     assignee_id: Annotated[UUID | None, Query()] = None,
     sort_order: Annotated[SortOrder, Query()] = "desc",
+    search: Annotated[str | None, Query(min_length=1, max_length=150)] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -68,6 +69,7 @@ def get_tickets(
         priority=priority_filter,
         assignee_id=assignee_id,
         sort_order=sort_order,
+        search=search,
     )
 
 

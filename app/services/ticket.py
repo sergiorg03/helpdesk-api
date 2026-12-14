@@ -94,9 +94,10 @@ def get_tickets(
     priority: str | None = None,
     assignee_id: UUID | None = None,
     sort_order: str = "desc",
+    search: str | None = None,
 ) -> list[Ticket]:
     """Retrieve filtered and paginated tickets with role-based visibility."""
-    from sqlalchemy import select
+    from sqlalchemy import or_, select
 
     statement = select(Ticket)
 
@@ -112,6 +113,15 @@ def get_tickets(
 
     if assignee_id is not None:
         statement = statement.where(Ticket.assigned_to_id == assignee_id)
+
+    if search and search.strip():
+        search_term = f"%{search.strip()}%"
+        statement = statement.where(
+            or_(
+                Ticket.title.ilike(search_term),
+                Ticket.description.ilike(search_term),
+            )
+        )
 
     # Apply deterministic ordering.
     if sort_order == "asc":
