@@ -2,24 +2,28 @@
 set -eu
 
 if [ "$#" -ne 1 ]; then
-    echo "Usage: $0 /path/to/helpdesk_backup.dump" >&2
+    echo "Usage: COMPOSE_PROJECT=project-name $0 /path/to/backup.dump" >&2
+    exit 1
+fi
+
+if [ -z "${COMPOSE_PROJECT:-}" ]; then
+    echo "Error: COMPOSE_PROJECT must be explicitly specified." >&2
     exit 1
 fi
 
 BACKUP_FILE=$1
-COMPOSE_PROJECT=${COMPOSE_PROJECT:-helpdesk-debian13}
 
 if [ ! -f "$BACKUP_FILE" ]; then
     echo "Backup file not found: $BACKUP_FILE" >&2
     exit 1
 fi
 
-printf '\nWARNING: This will replace the current HelpDesk database.\n'
-printf 'Backup to restore: %s\n' "$BACKUP_FILE"
-printf 'Type RESTORE to continue: '
+printf '\nWARNING: This will replace the database in project: %s\n' "$COMPOSE_PROJECT"
+printf 'Backup: %s\n' "$BACKUP_FILE"
+printf 'Type RESTORE %s to continue: ' "$COMPOSE_PROJECT"
 read -r confirmation
 
-if [ "$confirmation" != "RESTORE" ]; then
+if [ "$confirmation" != "RESTORE $COMPOSE_PROJECT" ]; then
     echo "Restore cancelled."
     exit 1
 fi
