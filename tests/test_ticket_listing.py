@@ -120,3 +120,27 @@ def test_get_tickets_customer_without_optional_filters():
     assert "tickets.status" not in where_clause
     assert "tickets.priority" not in where_clause
     assert "tickets.assigned_to_id" not in where_clause
+
+
+def test_get_tickets_searches_in_title_and_description():
+    db = MagicMock()
+    expected_tickets = [MagicMock(spec=Ticket)]
+    customer_id = uuid4()
+
+    db.scalars.return_value.all.return_value = expected_tickets
+
+    result = ticket_service.get_tickets(
+        db=db,
+        current_user=make_user(customer_id, UserRole.CUSTOMER),
+        search="  impresora  ",
+    )
+
+    statement = db.scalars.call_args.args[0]
+    compiled = statement.compile(dialect=postgresql.dialect())
+    sql = str(compiled).lower()
+
+    assert result == expected_tickets
+    assert "tickets.created_by_id" in sql
+    assert "tickets.title ilike" in sql
+    assert "tickets.description ilike" in sql
+    assert "%impresora%" in compiled.params.values()
