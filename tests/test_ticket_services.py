@@ -71,10 +71,11 @@ def test_customer_only_sees_own_tickets(db_session):
     own_ticket = create_test_ticket(db_session, customer, "My ticket")
     create_test_ticket(db_session, another_customer, "Other ticket")
 
-    tickets = ticket_service.get_tickets(db_session, customer)
+    result = ticket_service.get_tickets(db_session, customer)
 
-    assert len(tickets) == 1
-    assert tickets[0].id == own_ticket.id
+    assert result.total == 1
+    assert len(result.items) == 1
+    assert result.items[0].id == own_ticket.id
 
 
 @pytest.mark.parametrize("role", ["TECHNICIAN", "ADMIN"])
@@ -85,9 +86,10 @@ def test_staff_can_see_all_tickets(db_session, role):
     create_test_ticket(db_session, customer, "Ticket one")
     create_test_ticket(db_session, customer, "Ticket two")
 
-    tickets = ticket_service.get_tickets(db_session, staff)
+    result = ticket_service.get_tickets(db_session, staff)
 
-    assert len(tickets) == 2
+    assert result.total == 2
+    assert len(result.items) == 2
 
 
 def test_customer_cannot_update_ticket(db_session):

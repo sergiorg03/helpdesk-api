@@ -75,7 +75,15 @@ def test_customer_can_list_own_tickets(client, db_session):
     response = client.get("/tickets/", headers=auth_headers(customer))
 
     assert response.status_code == 200
-    assert len(response.json()) == 1
+    data = response.json()
+    assert "items" in data
+    assert len(data["items"]) == 1
+    assert data["total"] == 1
+    assert data["page"] == 1
+    assert data["size"] == 100
+    assert data["pages"] == 1
+    assert data["has_next"] is False
+    assert data["has_previous"] is False
 
 
 def test_customer_can_get_own_ticket(client, db_session):

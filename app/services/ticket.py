@@ -1,6 +1,8 @@
+from math import ceil
 from uuid import UUID
 
 from fastapi import HTTPException, status
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Ticket, TicketHistory, User
@@ -14,6 +16,8 @@ from app.repositories import (
 from app.repositories import (
     user as user_repository,
 )
+from app.schemas.pagination import PaginatedResponse
+from app.schemas.ticket import TicketResponse
 from app.tasks.notifications import send_email_task
 
 
@@ -85,18 +89,15 @@ def get_ticket(
     return ticket
 
 
-def get_tickets(
-    db: Session,
+def _build_tickets_query(
     current_user: User,
-    skip: int = 0,
-    limit: int = 100,
     status: str | None = None,
     priority: str | None = None,
     assignee_id: UUID | None = None,
-    sort_order: str = "desc",
     search: str | None = None,
-) -> list[Ticket]:
-    """Retrieve filtered and paginated tickets with role-based visibility."""
+    sort_order: str = "desc",
+):
+    """Build the base query for tickets with filters and ordering."""
     from sqlalchemy import or_, select
 
     statement = select(Ticket)
@@ -135,9 +136,57 @@ def get_tickets(
             Ticket.id.asc(),
         )
 
-    statement = statement.offset(skip).limit(limit)
+    return statement
 
-    return list(db.scalars(statement).all())
+
+def get_tickets(
+    db: Session,
+    current_user: User,
+    skip: int = 0,
+    limit: int = 100,
+    status: str | None = None,
+    priority: str | None = None,
+    assignee_id: UUID | None = None,
+    sort_order: str = "desc",
+    search: str | None = None,
+) -> PaginatedResponse[TicketResponse]:
+    """Retrieve filtered and paginated tickets with role-based visibility."""
+    # Build base query with filters and ordering
+    base_query = _build_tickets_query(
+        current_user=current_user,
+        status=status,
+        priority=priority,
+        assignee_id=assignee_id,
+        search=search,
+        sort_order=sort_order,
+    )
+
+    # Get total count
+    count_query = select(func.count()).select_from(base_query.subquery())
+    total = db.scalar(count_query) or 0
+
+    # Calculate pagination metadata
+    page = (skip // limit) + 1
+    pages = ceil(total / limit) if total > 0 else 0
+    has_next = page < pages
+    has_previous = page > 1
+
+    # Apply pagination
+    paginated_query = base_query.offset(skip).limit(limit)
+    tickets = list(db.scalars(paginated_query).all())
+
+    # Convert to response schema
+    items = [TicketResponse.model_validate(ticket) for ticket in tickets]
+
+    return PaginatedResponse[TicketResponse](
+        items=items,
+        total=total,
+        page=page,
+        size=limit,
+        pages=pages,
+        has_next=has_next,
+        has_previous=has_previous,
+    )
 
 
 def update_ticket(

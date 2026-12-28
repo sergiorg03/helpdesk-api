@@ -1,4 +1,5 @@
 from app.schemas.comment import CommentCreate, CommentResponse
+from app.schemas.pagination import PaginatedResponse
 from app.schemas.ticket import TicketCreate, TicketResponse, TicketUpdate
 
 # Convenience exports for type annotations
@@ -19,6 +20,7 @@ from app.schemas.user import (
 __all__ = [
     "CommentCreate",
     "CommentResponse",
+    "PaginatedResponse",
     "TicketCreate",
     "TicketCreateSchema",
     "TicketHistoryResponse",
