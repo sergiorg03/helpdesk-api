@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import get_current_user
 from app.db.dependencies import get_db
 from app.models import User
+from app.schemas.pagination import PaginatedResponse
 from app.schemas.ticket import TicketCreate, TicketResponse, TicketUpdate
 from app.services import ticket as ticket_service
 
@@ -47,7 +48,7 @@ def create_ticket(
     )
 
 
-@router.get("/", response_model=list[TicketResponse])
+@router.get("/", response_model=PaginatedResponse[TicketResponse])
 def get_tickets(
     skip: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 100,
@@ -59,7 +60,11 @@ def get_tickets(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Retrieve filtered and paginated tickets with role-based visibility."""
+    """Retrieve filtered and paginated tickets with role-based visibility.
+
+    Returns a paginated response with metadata including total count,
+    total pages, and navigation flags.
+    """
     return ticket_service.get_tickets(
         db=db,
         current_user=current_user,
